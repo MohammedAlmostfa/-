@@ -483,9 +483,14 @@ async function saveEdit(event) {
 
   if (!fullName || !motherName) {
     setModalError(editError, "يرجى تعبئة الاسم الثلاثي واسم الأم.");
+    editName.setAttribute("aria-invalid", String(!fullName));
+    editMother.setAttribute("aria-invalid", String(!motherName));
     (fullName ? editMother : editName).focus();
     return;
   }
+
+  editName.removeAttribute("aria-invalid");
+  editMother.removeAttribute("aria-invalid");
 
   isSaving = true;
   editSave.disabled = true;

@@ -10,7 +10,7 @@
  * عند إضافة/حذف ملفات من قائمة PRECACHE غيّر رقم CACHE_VERSION.
  */
 
-const CACHE_VERSION = "v8";
+const CACHE_VERSION = "v9";
 const APP_CACHE = "hadir-app-" + CACHE_VERSION;
 const EXT_CACHE = "hadir-ext-" + CACHE_VERSION;
 
@@ -132,6 +132,23 @@ function staleWhileRevalidate(event, cacheName, ignoreSearch) {
   });
 }
 
+function networkFirst(event, cacheName, ignoreSearch) {
+  const request = event.request;
+
+  return caches.open(cacheName).then(function (cache) {
+    return fetch(request, { cache: "no-cache" })
+      .then(function (response) {
+        if (isCacheable(response)) {
+          cache.put(request, response.clone());
+        }
+        return response;
+      })
+      .catch(function () {
+        return cache.match(request, { ignoreSearch: Boolean(ignoreSearch) });
+      });
+  });
+}
+
 self.addEventListener("fetch", function (event) {
   const request = event.request;
 
@@ -162,7 +179,7 @@ self.addEventListener("fetch", function (event) {
   // حتى تُخدم الصفحة من الكاش، وتتولى الصفحة قراءة المعرّف بنفسها.
   if (request.mode === "navigate") {
     event.respondWith(
-      staleWhileRevalidate(event, APP_CACHE, true).then(function (response) {
+      networkFirst(event, APP_CACHE, true).then(function (response) {
         if (response && response.type !== "error") {
           return response;
         }
@@ -173,5 +190,5 @@ self.addEventListener("fetch", function (event) {
     return;
   }
 
-  event.respondWith(staleWhileRevalidate(event, APP_CACHE, false));
+  event.respondWith(networkFirst(event, APP_CACHE, false));
 });
