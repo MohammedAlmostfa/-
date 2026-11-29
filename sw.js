@@ -10,7 +10,7 @@
  * عند إضافة/حذف ملفات من قائمة PRECACHE غيّر رقم CACHE_VERSION.
  */
 
-const CACHE_VERSION = "v9";
+const CACHE_VERSION = "v10";
 const APP_CACHE = "hadir-app-" + CACHE_VERSION;
 const EXT_CACHE = "hadir-ext-" + CACHE_VERSION;
 
@@ -36,6 +36,10 @@ const PRECACHE = [
   "css/log.css",
   "js/config.js",
   "js/api.js",
+  "js/api-cache.js",
+  "js/session.js",
+  "js/script-loader.js",
+  "js/member-data.js",
   "js/ui.js",
   "js/pwa.js",
   "js/login.js",

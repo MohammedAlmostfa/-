@@ -28,7 +28,7 @@ const SESSION_KEYS = Object.freeze({
 });
 
 /**
- * مكتبات خارجية بإصدارات مثبّتة، تُحمَّل عند الحاجة فقط (انظر loadScriptOnce في api.js).
+ * مكتبات خارجية بإصدارات مثبّتة، تُحمَّل عند الحاجة فقط (انظر loadScriptOnce في script-loader.js).
  */
 const LIB_URLS = Object.freeze({
   html5Qrcode: "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js",

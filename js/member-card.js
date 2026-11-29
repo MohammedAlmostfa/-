@@ -31,32 +31,6 @@ function setText(id, value) {
       : String(value);
 }
 
-function firstValue(object, keys, fallback = "") {
-  for (const key of keys) {
-    if (
-      object &&
-      object[key] !== undefined &&
-      object[key] !== null &&
-      object[key] !== ""
-    ) {
-      return object[key];
-    }
-  }
-
-  return fallback;
-}
-
-function normalizeInstrument(value) {
-  const instruments = {
-    trumpet: "ترومبيت",
-    tanbour: "طنبور",
-    drum: "طنبور",
-    ceremonial: "مراسم"
-  };
-
-  return instruments[value] || value || "—";
-}
-
 function renderQr(memberId) {
   const qrContainer = document.getElementById("qrcode");
   const qrWarning = document.getElementById("qrWarning");
@@ -90,18 +64,8 @@ function renderQr(memberId) {
 }
 
 function renderMember(member) {
-  const id = firstValue(member, ["id", "ID", "memberId"]);
-
-  const fullName = firstValue(member, [
-    "fullName",
-    "name",
-    "الاسم الثلاثي"
-  ]);
-
-  const instrument = firstValue(member, [
-    "instrument",
-    "الآلة"
-  ]);
+  const id = getMemberId(member);
+  const fullName = getMemberName(member, "");
 
   if (!id || !fullName) {
     throw new Error(
@@ -114,7 +78,7 @@ function renderMember(member) {
   setText("memberName", fullName);
 
   setText("memberId", id);
-  setText("memberInstrument", normalizeInstrument(instrument));
+  setText("memberInstrument", getMemberInstrument(member, "—"));
 
   renderQr(String(id));
 
@@ -174,10 +138,7 @@ async function loadMember() {
         throw new Error("لم تصل بيانات صالحة لهذا العضو.");
       }
 
-      const returnedId = firstValue(
-        member,
-        ["id", "ID", "memberId"]
-      );
+      const returnedId = getMemberId(member);
 
       if (
         !returnedId ||

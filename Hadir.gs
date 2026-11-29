@@ -647,17 +647,18 @@ function getMemberRecord_(id, fresh) {
   return null;
 }
 
-function addMember_(data) {
-  data =
-    data && typeof data === "object" && data.data && typeof data.data === "object"
+function memberPayload_(data) {
+  return data && typeof data === "object" && data.data && typeof data.data === "object"
       ? data.data
       : data || {};
-  const fullName = cleanText_(data.fullName || data.name, 100);
+}
 
+function validateMemberFields_(data) {
+  const fullName = cleanText_(data.fullName || data.name, 100);
   const motherName = cleanText_(data.motherName || data.mother, 100);
   const instrument = cleanText_(data.instrument, 40);
 
-  if (!fullName ||  !motherName || !instrument) {
+  if (!fullName || !motherName || !instrument) {
     throw publicError_("invalid", "يرجى تعبئة جميع حقول العضو.");
   }
 
@@ -666,6 +667,12 @@ function addMember_(data) {
   if (allowedInstruments.indexOf(instrument) === -1) {
     throw publicError_("invalid", "الآلة المحددة غير صحيحة.");
   }
+
+  return { fullName, motherName, instrument };
+}
+
+function addMember_(data) {
+  const { fullName, motherName, instrument } = validateMemberFields_(memberPayload_(data));
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -708,10 +715,7 @@ function addMember_(data) {
 }
 
 function updateMember_(data) {
-  data =
-    data && typeof data === "object" && data.data && typeof data.data === "object"
-      ? data.data
-      : data || {};
+  data = memberPayload_(data);
   const id = cleanText_(data.id, 20);
 
   if (!id) {
@@ -728,18 +732,7 @@ function updateMember_(data) {
   const rowNumber = record.rowNumber;
   const current = record.member;
 
-  const fullName = cleanText_(data.fullName || data.name, 100);
-
-  const motherName = cleanText_(data.motherName || data.mother, 100);
-  const instrument = cleanText_(data.instrument, 40);
-
-  if (!fullName ||  !motherName || !instrument) {
-    throw publicError_("invalid", "يرجى تعبئة جميع حقول العضو.");
-  }
-
-  if (["ترومبيت", "طنبور", "مراسم"].indexOf(instrument) === -1) {
-    throw publicError_("invalid", "الآلة المحددة غير صحيحة.");
-  }
+  const { fullName, motherName, instrument } = validateMemberFields_(data);
 
   const sheet = getSheet_(APP_CONFIG.SHEETS.MEMBERS);
 

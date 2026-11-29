@@ -42,21 +42,6 @@ let isSaving = false;
 let isDeleting = false;
 let lastFocusedElement = null;
 
-function firstValue(object, keys, fallback = "") {
-  for (const key of keys) {
-    if (
-      object &&
-      object[key] !== undefined &&
-      object[key] !== null &&
-      object[key] !== ""
-    ) {
-      return object[key];
-    }
-  }
-
-  return fallback;
-}
-
 function normalizeText(value) {
   return String(value || "")
     .trim()
@@ -66,43 +51,6 @@ function normalizeText(value) {
     .replace(/ى/g, "ي")
     .replace(/ة/g, "ه")
     .replace(/\s+/g, " ");
-}
-
-function getMemberId(member) {
-  return String(firstValue(member, ["id", "ID", "memberId"]));
-}
-
-/* الاسم الثلاثي فقط — الكنية لم تعد تُعرض ولا تُستعمل في البحث. */
-function getMemberName(member) {
-  return String(firstValue(member, [
-    "fullName",
-    "name",
-    "الاسم الثلاثي"
-  ], "بدون اسم"));
-}
-
-function getMemberMother(member) {
-  return String(firstValue(member, [
-    "motherName",
-    "mother",
-    "اسم الأم"
-  ]));
-}
-
-function getMemberInstrument(member) {
-  const raw = String(firstValue(member, [
-    "instrument",
-    "الآلة"
-  ]));
-
-  const instruments = {
-    trumpet: "ترومبيت",
-    tanbour: "طنبور",
-    drum: "طنبور",
-    ceremonial: "مراسم"
-  };
-
-  return instruments[raw] || raw || "غير محددة";
 }
 
 function getMemberStatus(member) {
@@ -124,8 +72,8 @@ function getMemberStatus(member) {
 
 function getMemberSearchText(member) {
   return normalizeText([
-    getMemberId(member),
-    getMemberName(member),
+    String(getMemberId(member)),
+    String(getMemberName(member)),
     getMemberMother(member),
     getMemberInstrument(member)
   ].join(" "));
@@ -186,8 +134,8 @@ function createActionButton(className, iconName, label, ariaLabel) {
 }
 
 function createMemberCard(member) {
-  const id = getMemberId(member);
-  const name = getMemberName(member);
+  const id = String(getMemberId(member));
+  const name = String(getMemberName(member));
   const instrument = getMemberInstrument(member);
   const status = getMemberStatus(member);
 
@@ -293,22 +241,6 @@ function showListError(message) {
   errorText.textContent = message;
   errorState.classList.remove("hidden");
   resultsCount.textContent = "تعذّر تحميل النتائج";
-}
-
-function getMemberArray(result) {
-  if (Array.isArray(result)) {
-    return result;
-  }
-
-  if (result && Array.isArray(result.members)) {
-    return result.members;
-  }
-
-  if (result && Array.isArray(result.items)) {
-    return result.items;
-  }
-
-  return null;
 }
 
 function renderMembers() {
@@ -440,9 +372,8 @@ function openEditModal(member, trigger) {
   editingMember = member;
   lastFocusedElement = trigger || null;
 
-  editName.value = getMemberName(member) === "بدون اسم"
-    ? ""
-    : getMemberName(member);
+  const name = String(getMemberName(member));
+  editName.value = name === "بدون اسم" ? "" : name;
   editMother.value = getMemberMother(member);
 
   const instrument = getMemberInstrument(member);
@@ -476,7 +407,7 @@ async function saveEdit(event) {
     return;
   }
 
-  const id = getMemberId(editingMember);
+  const id = String(getMemberId(editingMember));
   const fullName = editName.value.trim();
   const motherName = editMother.value.trim();
   const instrument = editInstrument.value;
@@ -545,8 +476,8 @@ function openDeleteModal(member, trigger) {
   lastFocusedElement = trigger || null;
 
   deleteText.textContent =
-    "سيتم حذف العضو «" + getMemberName(member) +
-    "» (" + getMemberId(member) + ") نهائياً، ولن يعمل رمز QR الخاص به بعد الآن. لا يمكن التراجع عن هذه العملية.";
+    "سيتم حذف العضو «" + String(getMemberName(member)) +
+    "» (" + String(getMemberId(member)) + ") نهائياً، ولن يعمل رمز QR الخاص به بعد الآن. لا يمكن التراجع عن هذه العملية.";
 
   setModalError(deleteError, "");
   deleteModal.hidden = false;
@@ -571,7 +502,7 @@ async function confirmDelete() {
   }
 
   const target = deletingMember;
-  const id = getMemberId(target);
+  const id = String(getMemberId(target));
 
   isDeleting = true;
   deleteConfirm.disabled = true;

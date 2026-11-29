@@ -14,28 +14,6 @@
   let archiveBlob = null;
   let archiveFilename = "";
 
-  function firstValue(object, keys, fallback = "") {
-    for (const key of keys) {
-      if (
-        object &&
-        object[key] !== undefined &&
-        object[key] !== null &&
-        object[key] !== ""
-      ) {
-        return object[key];
-      }
-    }
-
-    return fallback;
-  }
-
-  function getMembers(result) {
-    if (Array.isArray(result)) return result;
-    if (result && Array.isArray(result.members)) return result.members;
-    if (result && Array.isArray(result.items)) return result.items;
-    throw new Error("استجابة الخادم لا تحتوي على قائمة أعضاء صالحة.");
-  }
-
   function setMessage(message, type) {
     exportMessage.textContent = message;
     exportMessage.classList.toggle("error", type === "error");
@@ -48,24 +26,9 @@
     exportProgressBar.style.width = percent + "%";
   }
 
-  function normalizeInstrument(value) {
-    const instruments = {
-      trumpet: "ترومبيت",
-      tanbour: "طنبور",
-      drum: "طنبور",
-      ceremonial: "مراسم"
-    };
-
-    return instruments[value] || value || "—";
-  }
-
   function renderMember(member) {
-    const id = firstValue(member, ["id", "ID", "memberId"]);
-    const name = firstValue(member, [
-      "fullName",
-      "name",
-      "الاسم الثلاثي"
-    ]);
+    const id = getMemberId(member);
+    const name = getMemberName(member, "");
 
     if (!id || !name) {
       throw new Error("تعذّر تجهيز بطاقة: يوجد عضو بدون رقم عضوية أو اسم.");
@@ -74,7 +37,7 @@
     document.getElementById("memberName").textContent = String(name);
     document.getElementById("memberId").textContent = String(id);
     document.getElementById("memberInstrument").textContent =
-      normalizeInstrument(firstValue(member, ["instrument", "الآلة"]));
+      getMemberInstrument(member, "—");
 
     document.getElementById("qrMemberId").textContent = String(id);
 
@@ -166,7 +129,8 @@
     try {
       setMessage("جارٍ تحميل قائمة الأعضاء وأدوات إنشاء البطاقات...");
 
-      const members = getMembers(await api("listMembers"));
+      const members = getMemberArray(await api("listMembers"));
+      if (!members) throw new Error("استجابة الخادم لا تحتوي على قائمة أعضاء صالحة.");
 
       if (members.length === 0) {
         throw new Error("لا يوجد أعضاء مسجّلون لتنزيل بطاقاتهم.");
