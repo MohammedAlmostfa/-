@@ -388,6 +388,11 @@ function routeAction_(action, token, data) {
       : setAttendanceSettings_(data);
   }
 
+  if (action === "getExcusesByDate") {
+    requireRole_(token, ["owner"]);
+    return getExcusesByDate_(data);
+  }
+
   const role = requireRole_(token, ["observer", "owner"]);
 
   // صلاحيات الخادم: المراقب لا ينفّذ إلا عمليات المسح.
@@ -1112,6 +1117,80 @@ function hasLateExcuse_(date, id) {
   return type === EXCUSE_TYPES_.late && Boolean(reason.trim());
 }
 
+function getExcusesByDate_(data) {
+  const today = today_();
+  const date = data.date === undefined || data.date === "" ? today : data.date;
+  if (typeof date !== "string" || !isValidDate_(date) || date > today) {
+    throw publicError_("invalid", "اختر تاريخًا صحيحًا حتى اليوم.");
+  }
+
+  const column = findDateColumn_(date);
+  const hasSession = column > 0;
+  const attendance = readAttendanceByDate_(date, column);
+  const presentIds = new Set(attendance.records.map(function (record) {
+    return record.id;
+  }));
+  const records = readExcusesByDate_(date);
+
+  records.forEach(function (record) {
+    if (hasSession) record.attended = presentIds.has(record.id);
+  });
+
+  // غياب بلا عذر يُحتسب للأعضاء المؤهلين في يوم له عمود حضور.
+  if (hasSession) {
+    listMembers_().members.forEach(function (member) {
+      const id = member.id.trim();
+      const joinedLater = isValidDate_(member.joinDate) && member.joinDate > date;
+      if (presentIds.has(id) || records.has(id) || member.status === "معطّل" || joinedLater) {
+        return;
+      }
+
+      records.set(id, {
+        id: id,
+        name: member.fullName,
+        type: "unexcused",
+        reason: "",
+        submittedAt: "",
+        attended: false
+      });
+    });
+  }
+
+  const results = Array.from(records.values()).sort(function (a, b) {
+    return b.submittedAt.localeCompare(a.submittedAt) || a.name.localeCompare(b.name, "ar");
+  });
+  return { date: date, today: today, hasSession: hasSession, records: results };
+}
+
+function readExcusesByDate_(date) {
+  const records = new Map();
+  const sheet = getSpreadsheet_().getSheetByName(APP_CONFIG.SHEETS.EXCUSES);
+  const lastRow = sheet ? sheet.getLastRow() : 0;
+  if (lastRow < 2) return records;
+
+  sheet.getRange(2, 1, lastRow - 1, 6).getDisplayValues()
+    .forEach(function (row) {
+      const [savedDate, memberId, name, savedType, reason, submittedAt] = row;
+      const id = memberId.trim();
+      if (savedDate.trim() !== date || !id) return;
+
+      const label = savedType.trim();
+      if (label !== EXCUSE_TYPES_.absence && label !== EXCUSE_TYPES_.late) return;
+
+      const type = label === EXCUSE_TYPES_.late ? "late" : "absence";
+      records.set(id, {
+        id: id,
+        name: name,
+        type: type,
+        reason: reason,
+        submittedAt: submittedAt,
+        attended: null
+      });
+    });
+
+  return records;
+}
+
 /* =====================================================
    7. سجل العمليات
    ===================================================== */
@@ -1662,12 +1741,8 @@ function getAttendanceByDate_(data) {
   return result;
 }
 
-function readAttendanceByDate_(date) {
-  const sheet = getSheet_(APP_CONFIG.SHEETS.ATTENDANCE);
-  const lastRow = sheet.getLastRow();
-  const lastColumn = sheet.getLastColumn();
-
-  if (lastRow < 2 || lastColumn < 3) {
+function readAttendanceByDate_(date, column = findDateColumn_(date)) {
+  if (!column) {
     return {
       date: date,
       records: [],
@@ -1675,16 +1750,10 @@ function readAttendanceByDate_(date) {
     };
   }
 
-  const headers = sheet
-    .getRange(1, 1, 1, lastColumn)
-    .getDisplayValues()[0]
-    .map(function (value) {
-      return String(value || "").trim();
-    });
+  const sheet = getSheet_(APP_CONFIG.SHEETS.ATTENDANCE);
+  const lastRow = sheet.getLastRow();
 
-  const dateColumnIndex = headers.indexOf(date);
-
-  if (dateColumnIndex < 2) {
+  if (lastRow < 2) {
     return {
       date: date,
       records: [],
@@ -1696,7 +1765,7 @@ function readAttendanceByDate_(date) {
   // (بدل قراءة كل الأعمدة وكل الألوان، وهي تكبر مع كل جلسة جديدة)
   const rowCount = lastRow - 1;
   const idNameValues = sheet.getRange(2, 1, rowCount, 2).getDisplayValues();
-  const dateRange = sheet.getRange(2, dateColumnIndex + 1, rowCount, 1);
+  const dateRange = sheet.getRange(2, column, rowCount, 1);
   const dateValues = dateRange.getDisplayValues();
 
   const records = [];

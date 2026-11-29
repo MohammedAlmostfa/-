@@ -517,10 +517,3 @@
     transition-duration: 0.01ms !important;
   }
 }
-.login-public-link {
-  margin-top: 20px;
-  text-align: center;
-  color: var(--color-primary);
-  font-weight: 700;
-  text-underline-offset: 4px;
-}

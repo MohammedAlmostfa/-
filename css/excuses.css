@@ -1,0 +1,77 @@
+.excuses-page {
+  width: min(100% - 32px, 1000px);
+}
+
+.excuses-header,
+.excuses-results-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.excuse-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.excuse-filters .app-input {
+  min-width: 0;
+}
+
+.excuses-results-header h2 {
+  margin: 0;
+}
+
+.excuses-table-wrap {
+  margin-top: 16px;
+  overflow: auto;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-control);
+}
+
+.excuses-table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.excuses-table th,
+.excuses-table td {
+  padding: 10px 12px;
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-outline-variant);
+}
+
+.excuses-table th {
+  color: var(--color-primary-dark);
+  background: var(--color-surface-low);
+  white-space: nowrap;
+}
+
+.excuses-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.excuse-report-reason {
+  min-width: 150px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .excuse-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .excuse-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
