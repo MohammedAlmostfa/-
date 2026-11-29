@@ -23,7 +23,6 @@
   --shadow-card:
     0 10px 24px -6px rgba(122, 46, 53, 0.06),
     0 4px 8px -2px rgba(30, 27, 24, 0.03);
-  padding-bottom: calc(100px + env(safe-area-inset-bottom));
 }
 
 *,
@@ -50,6 +49,10 @@ body {
   background: var(--color-background);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+body.has-bottom-actions {
+  padding-block-end: calc(82px + env(safe-area-inset-bottom, 0px));
 }
 
 button,
@@ -237,11 +240,119 @@ textarea:focus-visible {
   color: var(--color-warning);
 }
 
+/* هيدر الصفحات الداخلية ونموذج الاعتذار */
+.page-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgb(255 255 255 / 88%);
+  border-bottom: 1px solid rgb(122 46 53 / 8%);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  backdrop-filter: saturate(1.4) blur(12px);
+}
+
+.page-header-inner,
+.page-header-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.page-header-inner {
+  justify-content: space-between;
+  width: min(100%, 60rem);
+  margin-inline: auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 10px;
+}
+
+.page-header-info {
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.page-header .page-header-back {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border: 1px solid #E8DEDA;
+  border-radius: 14px;
+  text-decoration: none;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.page-header .page-header-back:hover {
+  background: var(--color-background);
+  border-color: rgb(201 162 75 / 70%);
+}
+
+.page-header-back:active {
+  transform: scale(0.95);
+}
+
+.page-header-title {
+  margin: 0;
+  color: var(--color-primary);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.page-header-subtitle {
+  margin: 1px 0 0;
+  color: #6F625F;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.page-header-logo {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgb(201 162 75 / 85%), 0 4px 10px rgb(67 16 26 / 10%);
+  font-weight: 800;
+}
+
+.page-header-logo::after {
+  position: absolute;
+  inset: 3px;
+  border-radius: inherit;
+  background: url("../assets/logo-256.webp") center / cover no-repeat;
+  content: "";
+}
+
+@media (max-width: 420px) {
+  .page-header-inner,
+  .page-header-info {
+    gap: 10px;
+  }
+
+  .page-header-inner {
+    padding-inline: 12px;
+  }
+
+  .page-header-title {
+    font-size: 18px;
+  }
+
+  .page-header-subtitle {
+    font-size: 11px;
+  }
+}
+
 /* تذييل موحد ورابط فريق التطوير */
 .site-footer {
   width: 100%;
   margin-top: auto;
-  padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+  padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
   color: #FFFFFF;
   background: var(--color-primary);
   text-align: center;
@@ -249,15 +360,26 @@ textarea:focus-visible {
   line-height: 1.8;
 }
 
-.site-footer a {
+.has-bottom-actions .site-footer {
+  padding-block-end: 18px;
+}
+
+footer.site-footer a {
   color: #F1D998;
   font-weight: 800;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.site-footer a:hover {
+footer.site-footer a:hover {
   color: #FFFFFF;
+}
+
+@media print {
+  .page-header,
+  .site-footer {
+    display: none;
+  }
 }
 
 /* رسائل التنبيه */

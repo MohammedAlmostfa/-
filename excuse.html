@@ -2,8 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#7A2E35">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
   <title>رابط الاعتذارات والغياب | حاضر</title>
   <link rel="icon" href="assets/logo-192.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -13,13 +13,20 @@
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/attendance-forms.css">
 </head>
-<body>
-  <main class="attendance-page">
-    <header class="attendance-page-header">
-      <h1>رابط الاعتذارات والغياب</h1>
-      <p>قدّم عذر غياب أو تأخير لليوم بتوقيت دمشق.</p>
-    </header>
+<body class="attendance-layout">
+  <header class="page-header">
+    <div class="page-header-inner">
+      <div class="page-header-info">
+        <div>
+          <h1 class="page-header-title">رابط الاعتذارات والغياب</h1>
+          <p class="page-header-subtitle">قدّم عذر غياب أو تأخير لليوم بتوقيت دمشق.</p>
+        </div>
+      </div>
+      <div class="page-header-logo" role="img" aria-label="شعار الفرقة">ح</div>
+    </div>
+  </header>
 
+  <main class="attendance-page">
     <section class="app-card attendance-card" aria-label="نموذج الاعتذار">
       <form id="member-lookup-form" class="attendance-form">
         <label for="excuse-member-id">رقم العضو</label>
@@ -52,6 +59,11 @@
       <p id="excuse-status" class="app-notice" role="status" aria-atomic="true" hidden></p>
     </section>
   </main>
+
+  <footer class="site-footer">
+    جميع الحقوق محفوظة لفريق
+    <a href="https://mohammedalmostfa.me/Portfolio2/" target="_blank" rel="noopener noreferrer">DevNest</a>
+  </footer>
 
   <script defer src="js/config.js"></script>
   <script defer src="js/api.js"></script>

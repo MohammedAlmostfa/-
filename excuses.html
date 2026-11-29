@@ -2,28 +2,36 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#7A2E35">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
   <title>الغيابات والاعتذارات | حاضر</title>
   <link rel="icon" href="assets/logo-192.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400..800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&amp;icon_names=arrow_forward&amp;display=block" rel="stylesheet">
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/attendance-forms.css">
   <link rel="stylesheet" href="css/excuses.css">
 </head>
-<body>
-  <main class="attendance-page excuses-page" id="excuses-page" hidden>
-    <header class="attendance-page-header excuses-header">
-      <div>
-        <a href="home.html">لوحة المتابعة</a>
-        <h1>الغيابات والاعتذارات</h1>
+<body class="attendance-layout">
+  <header class="page-header">
+    <div class="page-header-inner">
+      <div class="page-header-info">
+        <a class="page-header-back" href="home.html" aria-label="الرجوع إلى لوحة المتابعة" title="الرجوع إلى لوحة المتابعة">
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </a>
+        <div>
+          <h1 class="page-header-title">الغيابات والاعتذارات</h1>
+          <p class="page-header-subtitle">مراجعة الأعذار والغياب حسب التاريخ</p>
+        </div>
       </div>
-      <a href="excuse.html" class="app-button app-button-secondary">فتح نموذج الاعتذار للأعضاء</a>
-    </header>
+      <div class="page-header-logo" role="img" aria-label="شعار الفرقة">ح</div>
+    </div>
+  </header>
 
+  <main class="attendance-page excuses-page" id="excuses-page" hidden>
     <section class="app-card attendance-card" aria-label="فلترة السجل">
       <form id="excuse-filters" class="excuse-filters">
         <div class="attendance-form">
@@ -45,6 +53,9 @@
         </div>
         <button id="load-excuses" type="submit" class="app-button app-button-primary">عرض السجل</button>
       </form>
+      <div class="excuses-actions">
+        <a href="excuse.html" class="app-button app-button-secondary">فتح نموذج الاعتذار للأعضاء</a>
+      </div>
     </section>
 
     <p id="excuses-status" class="app-notice app-notice-info" role="status" hidden></p>
@@ -74,6 +85,11 @@
       </div>
     </section>
   </main>
+
+  <footer class="site-footer">
+    جميع الحقوق محفوظة لفريق
+    <a href="https://mohammedalmostfa.me/Portfolio2/" target="_blank" rel="noopener noreferrer">DevNest</a>
+  </footer>
 
   <script defer src="js/config.js"></script>
   <script defer src="js/api.js"></script>

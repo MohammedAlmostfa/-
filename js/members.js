@@ -582,14 +582,6 @@
     loadMembers
   );
 
-  const headerLogo = document.getElementById("headerLogo");
-  const logoFallback = document.getElementById("logoFallback");
-
-  headerLogo.addEventListener("error", function () {
-    headerLogo.hidden = true;
-    logoFallback.hidden = false;
-  });
-
   // صفحة الأعضاء للمسؤول فقط (الخادم هو الذي يفرض الصلاحية فعلياً).
   loadMembers();
 })();

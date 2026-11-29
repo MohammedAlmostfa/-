@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#FAF7F2">
+  <meta name="theme-color" content="#FFFFFF">
   <meta name="description" content="إضافة عضو جديد إلى فرقة القديس جاورجيوس الموسيقية">
 
   <title>حاضر | إضافة عضو جديد</title>
@@ -24,39 +24,24 @@
   <link rel="stylesheet" href="css/add-member.css">
 </head>
 
-<body class="add-member-page">
+<body class="add-member-page has-bottom-actions">
 
   <noscript>
     <p class="noscript-note">هذه الصفحة تحتاج تفعيل جافاسكربت في المتصفح.</p>
   </noscript>
 
-  <!-- الشريط العلوي -->
   <header class="page-header">
     <div class="page-header-inner">
-
-      <a
-        class="back-button"
-        href="home.html"
-        aria-label="الرجوع إلى الصفحة الرئيسية"
-        title="الرجوع إلى الصفحة الرئيسية">
-        <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
-      </a>
-
-      <div class="header-copy">
-        <h1>إضافة عضو جديد</h1>
-        <p>فرقة القديس جاورجيوس الموسيقية</p>
+      <div class="page-header-info">
+        <a class="page-header-back" href="home.html" aria-label="الرجوع إلى الصفحة الرئيسية" title="الرجوع إلى الصفحة الرئيسية">
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </a>
+        <div>
+          <h1 class="page-header-title">إضافة عضو جديد</h1>
+          <p class="page-header-subtitle">فرقة القديس جاورجيوس الموسيقية</p>
+        </div>
       </div>
-
-      <div class="header-logo">
-        <img
-          src="assets/logo-256.webp"
-          alt="شعار الفرقة"
-          width="44"
-          height="44"
-          onerror="this.hidden=true;document.getElementById('logoFallback').hidden=false;">
-        <span class="material-symbols-outlined" id="logoFallback" aria-hidden="true" hidden>music_note</span>
-      </div>
-
+      <div class="page-header-logo" role="img" aria-label="شعار الفرقة">ح</div>
     </div>
   </header>
 
@@ -190,7 +175,7 @@
   </main>
 
   <!-- زر الحفظ الثابت -->
-  <footer class="bottom-action">
+  <div class="bottom-action">
     <div class="bottom-action-inner">
       <button
         id="saveMemberButton"
@@ -202,7 +187,7 @@
         <span class="btn-arrow material-symbols-outlined" aria-hidden="true">arrow_back</span>
       </button>
     </div>
-  </footer>
+  </div>
 
   <footer class="site-footer">
     جميع الحقوق محفوظة لفريق

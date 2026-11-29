@@ -1,31 +1,17 @@
+.attendance-layout {
+  background:
+    radial-gradient(ellipse at 100% 0%, rgb(201 162 75 / 8%), transparent 34rem),
+    var(--color-background);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
 .attendance-page {
-  width: min(100% - 32px, 560px);
-  margin: 40px auto;
-}
-
-.attendance-page-header {
-  margin-bottom: 24px;
-}
-
-.attendance-page-header a {
-  color: var(--color-primary);
-  font-weight: 700;
-  text-underline-offset: 4px;
-}
-
-.attendance-page-header h1 {
-  margin: 8px 0 0;
-  line-height: 1.4;
-  font-size: clamp(1.6rem, 6vw, 2.25rem);
-}
-
-.attendance-page-header p {
-  margin: 6px 0 0;
-  color: var(--color-text-muted);
+  width: min(calc(100% - 32px), var(--attendance-page-width, 35rem));
+  margin: 20px auto 32px;
 }
 
 .attendance-card {
-  margin-block: 16px;
   padding: clamp(16px, 5vw, 24px);
 }
 
@@ -71,4 +57,10 @@
   margin: 0 0 8px;
   color: var(--color-primary);
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 420px) {
+  .attendance-page {
+    width: calc(100% - 24px);
+  }
 }

@@ -1,8 +1,10 @@
 .excuses-page {
-  width: min(100% - 32px, 1000px);
+  --attendance-page-width: 60rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
 }
 
-.excuses-header,
 .excuses-results-header {
   display: flex;
   flex-wrap: wrap;
@@ -20,6 +22,16 @@
 
 .excuse-filters .app-input {
   min-width: 0;
+}
+
+.excuses-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-start: 12px;
+}
+
+.excuses-page > .app-notice {
+  margin: 0;
 }
 
 .excuses-results-header h2 {

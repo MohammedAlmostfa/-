@@ -1,7 +1,7 @@
 "use strict";
 
 // تُغيّر هذه النسخة عند تعديل ملفات الواجهة لضمان تجديد التخزين.
-const CACHE_VERSION = "v13";
+const CACHE_VERSION = "v14";
 const APP_CACHE = "hadir-app-" + CACHE_VERSION;
 const EXT_CACHE = "hadir-ext-" + CACHE_VERSION;
 
