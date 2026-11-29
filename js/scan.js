@@ -26,6 +26,7 @@
 
   let qrScanner = null;
   let isScanning = false;
+  let isChangingScanner = false;
   let isProcessing = false;
   let isManualSubmitting = false;
   let flashEnabled = false;
@@ -219,7 +220,7 @@
     try {
       const memberId = String(decodedText).trim();
 
-      if (!/^[A-Za-z0-9_-]{1,20}$/.test(memberId)) {
+      if (!MEMBER_ID_PATTERN.test(memberId)) {
         showResult(
           "error",
           "رمز QR غير صالح",
@@ -246,9 +247,7 @@
       );
       clearApiCache("summary");
 
-      const display = normalizeScanResponse(result || {});
-
-      displayScanResult(result);
+      const display = displayScanResult(result);
 
       setCameraStatus(
         "جاهز لمسح الرمز التالي",
@@ -317,7 +316,6 @@
       return;
     }
 
-    elements.startButton.disabled = true;
     elements.startButton.textContent = "جارٍ تشغيل الكاميرا...";
 
     setCameraStatus(
@@ -364,8 +362,6 @@
         "إيقاف الكاميرا"
       );
 
-      elements.startButton.disabled = false;
-
       setCameraStatus(
         "الكاميرا تعمل. وجّهها نحو رمز QR.",
         "success"
@@ -400,8 +396,6 @@
 
       qrScanner = null;
       elements.placeholder.hidden = false;
-      elements.startButton.disabled = false;
-
       const retryIcon = document.createElement("span");
       retryIcon.className = "material-symbols-outlined";
       retryIcon.textContent = "refresh";
@@ -454,8 +448,6 @@
       "تشغيل الفلاش"
     );
 
-    elements.startButton.disabled = false;
-
     const startIcon = document.createElement("span");
     startIcon.className = "material-symbols-outlined";
     startIcon.textContent = "photo_camera";
@@ -469,10 +461,16 @@
   }
 
   async function toggleScanner() {
-    if (isScanning) {
-      await stopScanner();
-    } else {
-      await startScanner();
+    if (isChangingScanner) return;
+
+    isChangingScanner = true;
+    elements.startButton.disabled = true;
+    try {
+      if (isScanning) await stopScanner();
+      else await startScanner();
+    } finally {
+      isChangingScanner = false;
+      elements.startButton.disabled = false;
     }
   }
 
@@ -543,7 +541,7 @@
 
     const memberId = elements.memberIdInput.value.trim();
 
-    if (!/^[A-Za-z0-9_-]{1,20}$/.test(memberId)) {
+    if (!MEMBER_ID_PATTERN.test(memberId)) {
       showResult(
         "error",
         "رقم العضو غير صالح",
@@ -640,21 +638,18 @@
   }
 
   function initialize() {
-    // الإبقاء على التحقق الأصلي كما هو، دون تغييره.
-    if (
-      typeof guard === "function" &&
-      !guard(["observer", "owner"])
-    ) {
-      return;
-    }
+    if (!guard([APP_ROLES.OBSERVER, APP_ROLES.OWNER])) return;
 
-    elements.backButton.addEventListener("click", function () {
-      if (getSessionRole() === "owner") {
+    if (getSessionRole() === APP_ROLES.OWNER) {
+      elements.backButton.addEventListener("click", function () {
         window.location.href = APP_PAGES.home;
-      } else {
-        showInfo("أنت في صفحة مسح الحضور.");
-      }
-    });
+      });
+    } else {
+      elements.backButton.setAttribute("aria-label", "تسجيل الخروج");
+      elements.backButton.title = "تسجيل الخروج";
+      elements.backButton.firstElementChild.textContent = "logout";
+      elements.backButton.addEventListener("click", logout, { once: true });
+    }
 
     elements.startButton.addEventListener(
       "click",

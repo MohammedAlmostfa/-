@@ -17,12 +17,6 @@
   const numberFormat = new Intl.NumberFormat("ar-SY");
   let report = null;
 
-  function normalizeSearch(value) {
-    return value.trim().toLowerCase()
-      .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-      .replace(/[أإآ]/g, "ا");
-  }
-
   function createRow(record) {
     const row = document.createElement("tr");
     const attendance = record.attended === null
@@ -45,11 +39,11 @@
     if (!report) return;
 
     const type = typeFilter.value;
-    const query = normalizeSearch(search.value);
+    const query = normalizeMemberSearch(search.value);
     const matches = report.records.filter(function (record) {
       return (!type || record.type === type) &&
-        (!query || normalizeSearch(record.name).includes(query) ||
-          normalizeSearch(record.id).includes(query));
+        (!query || normalizeMemberSearch(record.name).includes(query) ||
+          normalizeMemberSearch(record.id).includes(query));
     });
     const fragment = document.createDocumentFragment();
     matches.forEach(function (record) {

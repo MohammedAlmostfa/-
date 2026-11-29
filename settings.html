@@ -21,13 +21,17 @@
     </header>
 
     <section class="app-card attendance-card" aria-labelledby="cutoff-title">
-      <h2 id="cutoff-title">وقت إغلاق الحضور</h2>
+      <h2 id="cutoff-title">الجلسة والحضور</h2>
       <p id="settings-status" class="app-notice app-notice-info" role="status">جارٍ تحميل الإعدادات…</p>
       <button id="settings-retry" type="button" class="app-button app-button-secondary" hidden>
         إعادة المحاولة
       </button>
 
       <form id="cutoff-form" class="attendance-form" hidden>
+        <label for="session-start">وقت بداية الجلسة بتوقيت دمشق</label>
+        <input id="session-start" class="app-input" type="time" step="60" dir="ltr" required>
+        <label for="session-type">نوع الجلسة</label>
+        <input id="session-type" class="app-input" type="text" maxlength="50" required>
         <label for="attendance-cutoff">آخر وقت لتسجيل الحضور</label>
         <input id="attendance-cutoff" class="app-input" type="time" step="60" dir="ltr"
                aria-describedby="cutoff-hint">
@@ -36,7 +40,7 @@
           تأخير لليوم نفسه. اترك الحقل فارغًا لتسجيل الحضور دون حدّ زمني.
         </p>
         <div class="attendance-actions">
-          <button id="save-cutoff" type="submit" class="app-button app-button-primary">حفظ الوقت</button>
+          <button id="save-cutoff" type="submit" class="app-button app-button-primary">حفظ الإعدادات</button>
         </div>
       </form>
     </section>

@@ -1,109 +1,81 @@
 "use strict";
 
 /**
- * Hadir - API Client
- * الاتصال بـ Google Apps Script.
+ * عميل Google Apps Script. نرسل JSON كنص ليتوافق مع طلبات Web App عبر النطاقات.
+ * تنطبق المهلة على الاتصال وعلى قراءة الاستجابة كاملة.
  */
-
 async function api(action, data = {}, options = {}) {
   if (typeof API_URL !== "string" || !API_URL.trim()) {
     throw new Error("رابط الخادم غير مضبوط في js/config.js.");
   }
-
   if (typeof action !== "string" || !action.trim()) {
     throw new Error("اسم العملية غير صالح.");
   }
 
-  const token = options.authenticated === false
-    ? ""
-    : options.token ?? getSessionToken();
-
+  const operation = action.trim();
+  const authenticated = options.authenticated !== false;
+  const token = authenticated ? options.token ?? getSessionToken() : "";
   const payload = {
-    action: action.trim(),
+    action: operation,
     token: token || "",
-    data: data && typeof data === "object" && !Array.isArray(data)
-      ? data
-      : {}
+    data: data && typeof data === "object" && !Array.isArray(data) ? data : {}
   };
 
+  const timeoutMs = Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : 25000;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let result;
   let response;
-
-  // مهلة اختيارية (مثلاً للمسح) حتى لا يعلق التطبيق إذا تأخر الخادم.
-  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 0;
-  const controller =
-    timeoutMs && typeof AbortController !== "undefined"
-      ? new AbortController()
-      : null;
-  const timer = controller
-    ? window.setTimeout(function () { controller.abort(); }, timeoutMs)
-    : null;
 
   try {
     response = await fetch(API_URL, {
       method: "POST",
       body: JSON.stringify(payload),
-      signal: controller ? controller.signal : undefined
+      signal: controller.signal
     });
-  } catch (error) {
-    if (error && error.name === "AbortError") {
-      throw new Error(
-        "تأخر الخادم بالرد. قد يكون الطلب قد نُفّذ، تحقق من السجل قبل إعادة المحاولة."
-      );
-    }
-
-    throw new Error(
-      "تعذّر الاتصال بالخادم. تحقق من الإنترنت ورابط الخدمة المنشور."
-    );
-  } finally {
-    if (timer) {
-      window.clearTimeout(timer);
-    }
-  }
-
-  let result;
-
-  try {
     result = await response.json();
   } catch (error) {
-    throw new Error(
-      "استجابة الخادم غير صالحة. تحقق من نشر تطبيق Google Apps Script."
-    );
+    if (controller.signal.aborted) {
+      throw apiError_("timeout", "تأخر الخادم بالرد. تحقق من النتيجة قبل إعادة إرسال طلب حفظ.");
+    }
+
+    if (response) {
+      throw apiError_("response", "استجابة الخادم غير صالحة. تحقق من نشر تطبيق Google Apps Script.");
+    }
+    throw apiError_("network", "تعذّر الاتصال بالخادم. تحقق من الإنترنت ورابط الخدمة المنشور.");
+  } finally {
+    window.clearTimeout(timer);
   }
 
-  if (!result || typeof result !== "object") {
-    throw new Error("استجابة الخادم غير صالحة.");
+  if (!result || typeof result !== "object" || typeof result.ok !== "boolean") {
+    throw apiError_("response", "استجابة الخادم غير صالحة.");
   }
 
-  if (result.ok !== true) {
-    const code =
-      typeof result.error === "string"
-        ? result.error
-        : "server";
+  if (!result.ok) {
+    const code = typeof result.error === "string" ? result.error : "server";
+    const message = typeof result.message === "string" && result.message.trim()
+      ? result.message
+      : "تعذّر تنفيذ العملية.";
 
-    const message =
-      typeof result.message === "string" && result.message.trim()
-        ? result.message
-        : "تعذّر تنفيذ العملية.";
-
-    const apiError = new Error(message);
-    apiError.code = code;
-
-    if (options.authenticated !== false && (code === "unauthorized" || code === "forbidden")) {
+    if (authenticated && operation !== "logout" && token &&
+        token === getSessionToken() && (code === "unauthorized" || code === "forbidden")) {
       clearSession();
-
-      const currentPage = window.location.pathname
-        .split("/")
-        .pop();
-
-      if (action.trim() !== "login" && currentPage !== APP_PAGES.login) {
-        window.location.replace(
-          APP_PAGES.login + "?session=expired"
-        );
+      if (window.location.pathname.split("/").pop() !== APP_PAGES.login) {
+        window.location.replace(APP_PAGES.login + "?session=expired");
       }
     }
 
-    throw apiError;
+    throw apiError_(code, message);
   }
 
+  if (!response.ok) {
+    throw apiError_("server", "تعذّر تنفيذ العملية. رمز الاستجابة " + response.status + ".");
+  }
   return result.data;
+}
+
+function apiError_(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
 }

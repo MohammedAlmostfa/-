@@ -1,6 +1,8 @@
 "use strict";
 
 (function () {
+  if (!guard([APP_ROLES.OWNER])) return;
+
   const exportMessage = document.getElementById("exportMessage");
   const exportProgress = document.getElementById("exportProgress");
   const exportProgressBar = document.getElementById("exportProgressBar");
@@ -8,7 +10,6 @@
   const retryButton = document.getElementById("retryButton");
   const downloadButton = document.getElementById("downloadButton");
   const qrContainer = document.getElementById("qrcode");
-  const cardLogo = document.getElementById("cardLogo");
 
   let isExporting = false;
   let archiveBlob = null;
@@ -26,39 +27,6 @@
     exportProgressBar.style.width = percent + "%";
   }
 
-  function renderMember(member) {
-    const id = getMemberId(member);
-    const name = getMemberName(member, "");
-
-    if (!id || !name) {
-      throw new Error("تعذّر تجهيز بطاقة: يوجد عضو بدون رقم عضوية أو اسم.");
-    }
-
-    document.getElementById("memberName").textContent = String(name);
-    document.getElementById("memberId").textContent = String(id);
-    document.getElementById("memberInstrument").textContent =
-      getMemberInstrument(member, "—");
-
-    document.getElementById("qrMemberId").textContent = String(id);
-
-    qrContainer.replaceChildren();
-    new QRCode(qrContainer, {
-      text: String(id),
-      width: 104,
-      height: 104,
-      colorDark: "#282321",
-      colorLight: "#FFFFFF",
-      correctLevel: QRCode.CorrectLevel.M
-    });
-
-    membershipCard.classList.remove("hidden");
-
-    return {
-      id: String(id),
-      name: String(name)
-    };
-  }
-
   function safeFilename(value) {
     return value
       .replace(/[<>:"/\\|?*\u0000-\u001F]/g, "-")
@@ -66,55 +34,6 @@
       .replace(/-+/g, "-")
       .replace(/^[.-]+|[.-]+$/g, "")
       .slice(0, 80) || "member";
-  }
-
-  async function waitForLogo() {
-    if (cardLogo.complete) {
-      return;
-    }
-
-    await new Promise(function (resolve) {
-      cardLogo.addEventListener("load", resolve, { once: true });
-      cardLogo.addEventListener("error", resolve, { once: true });
-    });
-  }
-
-  async function captureCard() {
-    await new Promise(function (resolve) {
-      window.requestAnimationFrame(resolve);
-    });
-
-    const canvas = await html2canvas(membershipCard, {
-      scale: 2,
-      backgroundColor: "#FFFFFF",
-      useCORS: true,
-      logging: false
-    });
-
-    const blob = await new Promise(function (resolve) {
-      canvas.toBlob(resolve, "image/png");
-    });
-
-    if (!blob) {
-      throw new Error("تعذّر إنشاء صورة لإحدى البطاقات.");
-    }
-
-    return blob;
-  }
-
-  function downloadBlob(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = filename;
-    link.hidden = true;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(function () {
-      URL.revokeObjectURL(url);
-    }, 1000);
   }
 
   async function exportAllCards() {
@@ -129,22 +48,16 @@
     try {
       setMessage("جارٍ تحميل قائمة الأعضاء وأدوات إنشاء البطاقات...");
 
-      const members = getMemberArray(await api("listMembers"));
-      if (!members) throw new Error("استجابة الخادم لا تحتوي على قائمة أعضاء صالحة.");
-
-      if (members.length === 0) {
-        throw new Error("لا يوجد أعضاء مسجّلون لتنزيل بطاقاتهم.");
-      }
-
-      await Promise.all([
+      const [result] = await Promise.all([
+        api("listMembers"),
         loadScriptOnce(LIB_URLS.qrcode),
         loadScriptOnce(LIB_URLS.html2canvas),
-        loadScriptOnce(LIB_URLS.jszip),
-        document.fonts && document.fonts.ready
-          ? document.fonts.ready
-          : Promise.resolve(),
-        waitForLogo()
+        loadScriptOnce(LIB_URLS.jszip)
       ]);
+
+      const members = getMemberArray(result);
+      if (!members) throw new Error("استجابة الخادم لا تحتوي على قائمة أعضاء صالحة.");
+      if (!members.length) throw new Error("لا يوجد أعضاء مسجّلون لتنزيل بطاقاتهم.");
 
       if (
         typeof QRCode === "undefined" ||
@@ -162,14 +75,16 @@
 
         let renderedMember;
         try {
-          renderedMember = renderMember(member);
+          renderedMember = renderMemberCard(member);
+          renderMemberQr(qrContainer, renderedMember.id);
+          membershipCard.classList.remove("hidden");
         } catch (error) {
           throw new Error(
             "تعذّر تجهيز بطاقة العضو رقم " + (index + 1) + ": " + error.message
           );
         }
 
-        const image = await captureCard();
+        const image = await captureMemberCard(membershipCard);
         const filename =
           String(index + 1).padStart(3, "0") + "-" +
           safeFilename(renderedMember.id) + "-" +
@@ -186,7 +101,7 @@
           setMessage("جارٍ إنشاء ملف ZIP... " + Math.round(metadata.percent) + "%");
         }
       );
-      const date = new Date().toISOString().slice(0, 10);
+      const date = getHadirDate();
 
       archiveBlob = archive;
       archiveFilename = "hadir-member-cards-" + date + ".zip";
@@ -218,7 +133,5 @@
 
   retryButton.addEventListener("click", exportAllCards);
 
-  if (typeof guard !== "function" || guard(["owner"])) {
-    exportAllCards();
-  }
+  exportAllCards();
 })();

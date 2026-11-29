@@ -15,6 +15,12 @@
  * إذا فشل الجلب الحديث وكانت هناك نسخة مخزّنة معروضة، لا يُرمى خطأ.
  */
 const API_CACHE_PREFIX = "hadir_cache_";
+let apiCacheSessionVersion = 0;
+const apiCacheActionVersions = new Map();
+
+function apiCacheVersion(action) {
+  return apiCacheSessionVersion + ":" + (apiCacheActionVersions.get(action) || 0);
+}
 
 function apiCacheKey(action, data) {
   let serialized = "";
@@ -68,6 +74,13 @@ function writeApiCache(key, value) {
  * نستدعيها بعد أي عملية تغيّر البيانات (مثل addMember).
  */
 function clearApiCache(action) {
+  if (action) {
+    apiCacheActionVersions.set(action, (apiCacheActionVersions.get(action) || 0) + 1);
+  } else {
+    apiCacheSessionVersion++;
+    apiCacheActionVersions.clear();
+  }
+
   try {
     const prefix = API_CACHE_PREFIX + (action ? action + ":" : "");
     const keys = [];
@@ -90,6 +103,7 @@ function clearApiCache(action) {
 
 async function apiCached(action, data = {}, onData, options = {}) {
   const key = apiCacheKey(action, data);
+  const version = apiCacheVersion(action);
   const maxAge =
     typeof options.maxAge === "number" ? options.maxAge : 10 * 60 * 1000;
 
@@ -108,13 +122,14 @@ async function apiCached(action, data = {}, onData, options = {}) {
 
   try {
     const fresh = await api(action, data, options);
-
-    writeApiCache(key, fresh);
+    // قد ينتهي طلب قديم بعد حفظ تعديل أو تسجيل الخروج.
+    if (version !== apiCacheVersion(action)) return undefined;
 
     if (typeof onData === "function") {
       onData(fresh, { cached: false });
     }
 
+    writeApiCache(key, fresh);
     return fresh;
   } catch (error) {
     if (shownFromCache && error && error.code !== "unauthorized" && error.code !== "forbidden") {

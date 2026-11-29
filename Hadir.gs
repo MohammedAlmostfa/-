@@ -1,19 +1,20 @@
 /**
- * حاضر — نظام تسجيل الحضور
- * Google Apps Script + Google Sheets
- *
- * المنطقة الزمنية: Asia/Damascus
- *
- * ابدأ بتشغيل setupHadir() مرة واحدة من محرر Apps Script.
- * (اختياري) شغّل installTriggers() مرة واحدة لإبقاء الكاش دافئًا.
- *
- * ملاحظة مهمة بعد أي تعديل: Deploy ← Manage deployments ← Edit ← Version: New version
- * وإلا يبقى رابط الـ Web App يخدم النسخة القديمة.
+ * حاضر — Google Apps Script
+ * ملف مولّد من backend/*.gs عبر npm run build:backend.
+ * لتحديث التطبيق، انسخ هذا الملف إلى مشروع Apps Script المرتبط بجدول البيانات.
+ * خطوات التهيئة والنشر في README.md.
  */
 
 "use strict";
 
+/* إعدادات التطبيق ومفاتيح الكاش */
+
 const ATTENDANCE_CUTOFF_KEY_ = "آخر وقت لتسجيل الحضور";
+const SESSION_START_KEY_ = "وقت بداية الجلسة";
+const SESSION_TYPE_KEY_ = "نوع الجلسة";
+const MEMBER_ID_PATTERN_ = /^[A-Za-z0-9_-]{1,20}$/;
+const SESSION_TOKEN_PATTERN_ = /^[A-Za-z0-9_-]{1,128}$/;
+const SPREADSHEET_ID_PROPERTY_ = "HADIR_SPREADSHEET_ID";
 const EXCUSE_TYPES_ = Object.freeze({ absence: "غياب", late: "تأخير" });
 const EXCUSE_REASON_LIMIT_ = 1000;
 
@@ -32,7 +33,6 @@ const APP_CONFIG = Object.freeze({
     Members: [
       "ID",
       "الاسم الثلاثي",
-  
       "اسم الأم",
       "الآلة",
       "الحالة",
@@ -44,11 +44,11 @@ const APP_CONFIG = Object.freeze({
     Log: ["الوقت", "ID", "الاسم", "الحالة", "المصدر"]
   },
   DEFAULT_SETTINGS: [
-    ["وقت بداية الجلسة", "08:00"],
+    [SESSION_START_KEY_, "08:00"],
     [ATTENDANCE_CUTOFF_KEY_, ""],
     ["كلمة سر المراقب", "غيّر-كلمة-سر-المراقب"],
     ["كلمة سر صاحب النظام", "غيّر-كلمة-سر-صاحب-النظام"],
-    ["نوع الجلسة", "بروفة"]
+    [SESSION_TYPE_KEY_, "بروفة"]
   ]
 });
 
@@ -59,8 +59,8 @@ const APP_CONFIG = Object.freeze({
    أي تعديل يدوي مباشرة في Google Sheets يظهر بعد انتهاء مدة (TTL) الكاش المعني.
    ===================================================== */
 const PERF_ = Object.freeze({
-  SESSION_CACHE_KEY: "session_settings_v1",
-  SESSION_CACHE_TTL: 120,   // وقت البداية ونوع الجلسة
+  SPREADSHEET_ID_KEY: "hadir_spreadsheet_id_v1",
+  SPREADSHEET_ID_TTL: 21600,
 
   MEMBERS_KEY: "members_rows_v1",
   MEMBERS_TTL: 600,         // قائمة الأعضاء (تُبطَل عند add/update/setMemberStatus)
@@ -71,151 +71,87 @@ const PERF_ = Object.freeze({
   ATT_COL_KEY: "att_col_v1_",
   ATT_COL_TTL: 21600,       // رقم عمود تاريخ اليوم (يُتحقَّق من ترويسته عند كل استخدام)
 
-  SUMMARY_KEY: "summary_v1_",
-  SUMMARY_TTL: 15,          // ملخص لوحة المتابعة (يُبطَل عند أي تسجيل في Log)
+  SUMMARY_KEY: "summary_v2_",
+  SUMMARY_TTL: 15,          // ملخص لوحة المتابعة
 
-  DAY_KEY: "att_day_v1_",
+  DAY_KEY: "att_day_v2_",
   DAY_TTL: 300,             // حضور تاريخ سابق (الأيام الماضية فقط)
 
   // حد CacheService: 100KB للقيمة. نتجاوز التخزين بدل أن يفشل الطلب.
-  MAX_CACHE_CHARS: 45000,
-
-  // true: حساب "المراقب" لا يستطيع تنفيذ إلا عمليات المسح. غيّرها إلى false إن احتجت.
-  ENFORCE_ROLES: true
+  MAX_CACHE_CHARS: 45000
 });
-
-// العمليات المسموحة للمراقب (تسجيل الحضور وإدارة الجلسة)
-const OBSERVER_ACTIONS_ = Object.freeze([
-  "sessionInfo",
-  "scan",
-  "checkIn",
-  "manualCheckIn",
-  "logout"
-]);
 
 // ذاكرة مؤقتة لتنفيذ واحد فقط (تُصفَّر مع كل طلب جديد)
 const RUNTIME_ = {
   ss: null,
-  sheets: {},
+  sheets: Object.create(null),
   settings: null,
-  cache: {},
+  cache: Object.create(null),
   memberRows: null,
+  memberRowsFresh: false,
   attMap: null,
   now: null
 };
 
-/* =====================================================
-   1. إعداد قاعدة البيانات
-   ===================================================== */
+/* Google Sheets، القفل، وكاش التنفيذ */
 
-/**
- * شغّل هذه الدالة يدويًا مرة واحدة من Apps Script.
- * تنشئ الأوراق والعناوين والإعدادات الناقصة دون حذف بيانات موجودة.
- */
-function setupHadir() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+function getSpreadsheet_() {
+  if (RUNTIME_.ss) return RUNTIME_.ss;
 
-  if (!ss) {
+  let id = cacheGet_(PERF_.SPREADSHEET_ID_KEY);
+  if (!id) {
+    id = PropertiesService.getScriptProperties().getProperty(SPREADSHEET_ID_PROPERTY_);
+    if (id) cachePut_(PERF_.SPREADSHEET_ID_KEY, id, PERF_.SPREADSHEET_ID_TTL);
+  }
+
+  // في Web App نفتح الجدول المحفوظ بالمعرّف. السياق النشط متاح من المحرر كذلك.
+  RUNTIME_.ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  if (!RUNTIME_.ss) {
+    throw new Error("لم يتم ربط جدول حاضر. شغّل setupHadir من محرر Apps Script المرتبط بالجدول.");
+  }
+
+  return RUNTIME_.ss;
+}
+
+function ensureAppSheet_(ss, name) {
+  const sheet = ss.getSheetByName(name) || ss.insertSheet(name);
+
+  if (sheet.getLastRow() === 0) {
+    const headers = APP_CONFIG.HEADERS[name];
+    sheet.getRange(1, 1, 1, headers.length)
+      .setValues([headers])
+      .setFontWeight("bold");
+    sheet.setFrozenRows(1);
+  }
+
+  return sheet;
+}
+
+function getSheet_(name) {
+  if (RUNTIME_.sheets[name]) return RUNTIME_.sheets[name];
+
+  const ss = getSpreadsheet_();
+  const sheet = ss && ss.getSheetByName(name);
+
+  if (!sheet) {
     throw new Error(
-      "افتح Apps Script من داخل ملف Google Sheets الخاص بنظام حاضر."
+      'الورقة "' + name + '" غير موجودة. شغّل setupHadir() أولًا.'
     );
   }
 
-  ss.setSpreadsheetTimeZone(APP_CONFIG.TIME_ZONE);
-
-  Object.keys(APP_CONFIG.HEADERS).forEach(function (sheetName) {
-    const sheet = ensureAppSheet_(ss, sheetName);
-    const headers = APP_CONFIG.HEADERS[sheetName];
-    const existing = sheet
-      .getRange(1, 1, 1, headers.length)
-      .getDisplayValues()[0];
-
-    const matches = headers.every(function (header, index) {
-      return existing[index] === header;
-    });
-
-    if (!matches) {
-      throw new Error(
-        'عناوين الأعمدة غير مطابقة في ورقة "' +
-          sheetName +
-          '". لم يتم تعديل الورقة لتجنب إتلاف البيانات.'
-      );
-    }
-  });
-
-  const settingsSheet = ss.getSheetByName(APP_CONFIG.SHEETS.SETTINGS);
-  const existingSettings = getSettings_();
-
-  APP_CONFIG.DEFAULT_SETTINGS.forEach(function (item) {
-    if (!(item[0] in existingSettings)) {
-      settingsSheet.appendRow(item);
-    }
-  });
-
-  const membersSheet = ss.getSheetByName(APP_CONFIG.SHEETS.MEMBERS);
-  const attendanceSheet = ss.getSheetByName(APP_CONFIG.SHEETS.ATTENDANCE);
-  membersSheet.getRange("A:A").setNumberFormat("@");
-  attendanceSheet.getRange("A:B").setNumberFormat("@");
-  attendanceSheet.getRange("C:ZZ").setNumberFormat("@");
-  settingsSheet.getRange("A:B").setNumberFormat("@");
-
-  SpreadsheetApp.flush();
-  clearAppCaches_();
-
-  return {
-    ok: true,
-    message: "تم تجهيز قاعدة بيانات حاضر."
-  };
+  RUNTIME_.sheets[name] = sheet;
+  return sheet;
 }
 
-/**
- * فحص الاتصال عبر فتح رابط Web App لاحقًا.
- */
-function doGet() {
-  return jsonOutput_({
-    ok: true,
-    app: APP_CONFIG.NAME,
-    message: "خدمة حاضر تعمل."
-  });
-}
+function withScriptLock_(callback) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
 
-/* =====================================================
-   1.5 الكاش والمشغّلات (Triggers)
-   ===================================================== */
-
-/**
- * شغّلها مرة واحدة من المحرر: تنشئ مشغّلاً كل 5 دقائق يُدفّئ الكاش،
- * فلا يدفع أول مستخدم بعد فترة خمول ثمن القراءة البطيئة.
- */
-function installTriggers() {
-  removeTriggers();
-
-  ScriptApp.newTrigger("warmCaches")
-    .timeBased()
-    .everyMinutes(5)
-    .create();
-
-  return { ok: true, message: "تم تفعيل تدفئة الكاش كل 5 دقائق." };
-}
-
-function removeTriggers() {
-  ScriptApp.getProjectTriggers().forEach(function (trigger) {
-    if (trigger.getHandlerFunction() === "warmCaches") {
-      ScriptApp.deleteTrigger(trigger);
-    }
-  });
-
-  return { ok: true };
-}
-
-/**
- * يعيد بناء الكاش الأساسي من الأوراق (تُستدعى من المشغّل).
- * اسمها بدون "_" لأن المشغّلات لا تستدعي الدوال الخاصة.
- */
-function warmCaches() {
-  getMemberRows_(true);
-  getAttendanceRowMap_(true);
-  getTodayColumn_();
+  try {
+    return callback();
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function cacheGet_(key) {
@@ -229,9 +165,6 @@ function cacheGet_(key) {
   return RUNTIME_.cache[key];
 }
 
-/**
- * جلب عدة مفاتيح بنداء واحد بدل نداء لكل مفتاح.
- */
 function prefetchCache_(keys) {
   const found = CacheService.getScriptCache().getAll(keys);
 
@@ -261,14 +194,18 @@ function cachePut_(key, value, ttlSeconds) {
 
 function cacheRemove_(key) {
   RUNTIME_.cache[key] = null;
-  CacheService.getScriptCache().remove(key);
+  try {
+    CacheService.getScriptCache().remove(key);
+  } catch (error) {
+    console.warn("Hadir cache invalidation failed for " + key);
+  }
 }
 
 function clearAppCaches_() {
   [
+    PERF_.SPREADSHEET_ID_KEY,
     PERF_.MEMBERS_KEY,
     PERF_.ATT_ROWS_KEY,
-    PERF_.SESSION_CACHE_KEY,
     PERF_.SUMMARY_KEY + today_(),
     PERF_.ATT_COL_KEY + today_()
   ].forEach(function (key) {
@@ -276,12 +213,14 @@ function clearAppCaches_() {
   });
 
   RUNTIME_.memberRows = null;
+  RUNTIME_.memberRowsFresh = false;
   RUNTIME_.attMap = null;
   RUNTIME_.settings = null;
 }
 
 function invalidateMembers_() {
   RUNTIME_.memberRows = null;
+  RUNTIME_.memberRowsFresh = false;
   cacheRemove_(PERF_.MEMBERS_KEY);
   invalidateSummary_();
 }
@@ -290,195 +229,182 @@ function invalidateSummary_() {
   cacheRemove_(PERF_.SUMMARY_KEY + today_());
 }
 
-/**
- * نجلب مسبقًا (بنداء واحد) كل مفاتيح الكاش التي ستحتاجها العملية.
- */
-function prefetchForAction_(action, token) {
-  if (!token) return;
+/* التاريخ والتحقق من النصوص */
 
-  const keys = ["session_" + token];
-
-  if (
-    action === "checkIn" ||
-    action === "scan" ||
-    action === "manualCheckIn"
-  ) {
-    keys.push(
-      PERF_.MEMBERS_KEY,
-      PERF_.ATT_ROWS_KEY,
-      PERF_.ATT_COL_KEY + today_()
+function nowStamp_() {
+  if (!RUNTIME_.now) {
+    RUNTIME_.now = Utilities.formatDate(
+      new Date(),
+      APP_CONFIG.TIME_ZONE,
+      "yyyy-MM-dd HH:mm:ss"
     );
-
-  } else if (action === "listMembers") {
-    keys.push(PERF_.MEMBERS_KEY);
-  } else if (action === "getMember") {
-    keys.push(PERF_.MEMBERS_KEY, PERF_.ATT_ROWS_KEY);
-  } else if (action === "summary") {
-    keys.push(PERF_.SUMMARY_KEY + today_(), PERF_.MEMBERS_KEY);
-  } else if (action === "sessionInfo") {
-    keys.push(PERF_.SESSION_CACHE_KEY);
   }
 
-  prefetchCache_(keys);
+  return RUNTIME_.now;
 }
 
-/* =====================================================
-   2. استقبال طلبات الموقع
-   ===================================================== */
+function today_() {
+  return nowStamp_().slice(0, 10);
+}
 
-function doPost(e) {
-  try {
-    const body =
-      e && e.postData && e.postData.contents
-        ? JSON.parse(e.postData.contents)
-        : {};
+function currentTime_() {
+  return nowStamp_().slice(11, 16);
+}
 
-    const action = String(body.action || "").trim();
-    const token = String(body.token || "").trim();
-    const data =
-      body.data && typeof body.data === "object" ? body.data : {};
+function currentDateTime_() {
+  return nowStamp_();
+}
 
-    if (!action) {
-      return jsonOutput_(errorResponse_("invalid", "الطلب غير مكتمل."));
-    }
+function isValidDate_(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
 
-    const result = routeAction_(action, token, data);
+  const parts = date.split("-").map(Number);
+  const value = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
 
-    return jsonOutput_({
-      ok: true,
-      data: result === undefined ? {} : result
+  return value.getUTCFullYear() === parts[0] &&
+    value.getUTCMonth() === parts[1] - 1 &&
+    value.getUTCDate() === parts[2];
+}
+
+function isValidTime_(time) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+}
+
+function cleanText_(value, maxLength) {
+  return String(value == null ? "" : value)
+    .replace(/[\u0000-\u001F\u007F]/g, "")
+    .trim()
+    .slice(0, maxLength || 200);
+}
+
+function requireMemberId_(value) {
+  const id = typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+  if (!MEMBER_ID_PATTERN_.test(id)) {
+    throw publicError_("invalid", "أدخل رقم العضو الموجود على البطاقة.");
+  }
+  return id;
+}
+
+function sheetTextValue_(value) {
+  const text = String(value == null ? "" : value);
+
+  return /^[\s\uFEFF]*[=+\-@]/.test(text) ? "'" + text : text;
+}
+
+/* قراءة وتحديث إعدادات الجلسة والحضور */
+
+function readSettingRows_(sheet, lastRow) {
+  return lastRow >= 2
+    ? sheet.getRange(2, 1, lastRow - 1, 2).getDisplayValues()
+    : [];
+}
+
+function getSettings_() {
+  if (RUNTIME_.settings) return RUNTIME_.settings;
+
+  const sheet = getSheet_(APP_CONFIG.SHEETS.SETTINGS);
+  const settings = Object.create(null);
+  readSettingRows_(sheet, sheet.getLastRow()).forEach(function (row) {
+    const key = row[0].trim();
+    if (key) settings[key] = row[1].trim();
+  });
+
+  RUNTIME_.settings = settings;
+  return settings;
+}
+
+/** يكتب المفاتيح المحددة فقط، داخل القفل المشترك مع تسجيل الحضور. */
+function writeSettings_(updates) {
+  return withScriptLock_(function () {
+    const sheet = getSheet_(APP_CONFIG.SHEETS.SETTINGS);
+    let lastRow = sheet.getLastRow();
+    const rowByKey = new Map();
+    readSettingRows_(sheet, lastRow).forEach(function (row, index) {
+      rowByKey.set(row[0].trim(), index + 2);
     });
-  } catch (error) {
-    console.error(error && error.stack ? error.stack : error);
 
-    if (error && error.isPublicError) {
-      return jsonOutput_({
-        ok: false,
-        error: error.code,
-        message: error.message
-      });
-    }
+    updates.forEach(function (update) {
+      const key = update[0];
+      const value = sheetTextValue_(update[1]);
+      const row = rowByKey.get(key);
+      if (row) {
+        sheet.getRange(row, 2).setNumberFormat("@").setValue(value);
+        return;
+      }
 
-    return jsonOutput_(
-      errorResponse_("server", "حدث خطأ أثناء تنفيذ الطلب. حاول مرة أخرى.")
-    );
-  }
+      lastRow++;
+      const capacity = sheet.getMaxRows();
+      if (lastRow > capacity) sheet.insertRowsAfter(capacity, 1);
+      sheet.getRange(lastRow, 1, 1, 2).setNumberFormat("@").setValues([[key, value]]);
+    });
+
+    SpreadsheetApp.flush();
+    RUNTIME_.settings = null;
+  });
 }
 
-function routeAction_(action, token, data) {
-  // تسجيل الدخول ونموذج الاعتذار متاحان دون جلسة إدارية.
-  if (action === "login") {
-    return login_(data);
-  }
-
-  if (action === "lookupExcuseMember") {
-    return lookupExcuseMember_(data);
-  }
-
-  if (action === "submitExcuse") {
-    return submitExcuse_(data);
-  }
-
-  prefetchForAction_(action, token);
-
-  if (action === "attendanceSettings" || action === "setAttendanceSettings") {
-    requireRole_(token, ["owner"]);
-    return action === "attendanceSettings"
-      ? getAttendanceSettings_()
-      : setAttendanceSettings_(data);
-  }
-
-  if (action === "getExcusesByDate") {
-    requireRole_(token, ["owner"]);
-    return getExcusesByDate_(data);
-  }
-
-  const role = requireRole_(token, ["observer", "owner"]);
-
-  // صلاحيات الخادم: المراقب لا ينفّذ إلا عمليات المسح.
-  if (
-    PERF_.ENFORCE_ROLES &&
-    role !== "owner" &&
-    OBSERVER_ACTIONS_.indexOf(action) === -1
-  ) {
-    throw publicError_(
-      "forbidden",
-      "هذه العملية غير مسموحة لهذا الحساب."
-    );
-  }
-
-  if (action === "sessionInfo") {
-    return sessionInfo_();
-  }
-
-  if (action === "setSession") {
-    return setSession_(data);
-  }
-
-  if (action === "checkIn") {
-    return checkInMember_(data, "تسجيل");
-  }
-
-  if (action === "scan") {
-    return scanMember_(data);
-  }
-
-  if (action === "logout") {
-    return logout_(token);
-  }
-
-  if (action === "summary") {
-    return getSummary_();
-  }
-
-  if (action === "listMembers") {
-    return listMembers_();
-  }
-
-  if (action === "addMember") {
-    return addMember_(data);
-  }
-
-  if (action === "updateMember") {
-    return updateMember_(data);
-  }
-
-  if (action === "deleteMember") {
-    return deleteMember_(data);
-  }
-
-  if (action === "setMemberStatus") {
-    return setMemberStatus_(data);
-  }
-
-  if (action === "getMember") {
-    return getMember_(data);
-  }
-
-  if (action === "manualCheckIn") {
-    return manualCheckIn_(data);
-  }
-
-  if (action === "logList") {
-    return logList_(data);
-  }
-
-  if (action === "getAttendanceByDate") {
-    return getAttendanceByDate_(data);
-  }
-
-  throw publicError_(
-    "invalid",
-    "العملية المطلوبة غير معروفة."
-  );
+function sessionInfo_() {
+  return Object.assign({ date: today_() }, getAttendanceSettings_());
 }
 
-/* =====================================================
-   3. المصادقة والجلسات والصلاحيات
-   ===================================================== */
+function validateSessionSettings_(data) {
+  const startTime = typeof data.startTime === "string" ? data.startTime.trim() : "";
+  const sessionType = typeof data.sessionType === "string" ? data.sessionType.trim() : "";
+
+  if (!isValidTime_(startTime)) {
+    throw publicError_("invalid", "صيغة وقت البداية غير صحيحة.");
+  }
+
+  if (!sessionType || sessionType.length > 50 || /[\u0000-\u001F\u007F]/.test(sessionType)) {
+    throw publicError_("invalid", "نوع الجلسة غير صحيح.");
+  }
+
+  return { startTime: startTime, sessionType: sessionType };
+}
+
+function setSession_(data) {
+  const session = validateSessionSettings_(data);
+  writeSettings_([
+    [SESSION_START_KEY_, session.startTime],
+    [SESSION_TYPE_KEY_, session.sessionType]
+  ]);
+  return session;
+}
+
+function getAttendanceCutoff_() {
+  return getSettings_()[ATTENDANCE_CUTOFF_KEY_] || "";
+}
+
+function getAttendanceSettings_() {
+  const settings = getSettings_();
+  return {
+    attendanceCutoff: getAttendanceCutoff_(),
+    startTime: settings[SESSION_START_KEY_] || "08:00",
+    sessionType: settings[SESSION_TYPE_KEY_] || "بروفة"
+  };
+}
+
+function setAttendanceSettings_(data) {
+  const cutoff = typeof data.attendanceCutoff === "string" ? data.attendanceCutoff.trim() : null;
+  if (cutoff === null || (cutoff && !isValidTime_(cutoff))) {
+    throw publicError_("invalid", "أدخل وقتًا صحيحًا لإغلاق تسجيل الحضور.");
+  }
+
+  const result = { attendanceCutoff: cutoff };
+  const updates = [[ATTENDANCE_CUTOFF_KEY_, cutoff]];
+  if (data.startTime !== undefined || data.sessionType !== undefined) {
+    const session = validateSessionSettings_(data);
+    updates.push([SESSION_START_KEY_, session.startTime], [SESSION_TYPE_KEY_, session.sessionType]);
+    Object.assign(result, session);
+  }
+  writeSettings_(updates);
+  return result;
+}
+
+/* تسجيل الدخول والجلسات الإدارية */
 
 function login_(data) {
-  const password = String(data.password || "");
+  const password = typeof data.password === "string" ? data.password : "";
   const cache = CacheService.getScriptCache();
   const rateKey = "login_failures";
   const failures = Number(cache.get(rateKey) || 0);
@@ -518,7 +444,7 @@ function login_(data) {
   cache.remove(rateKey);
 
   const token = Utilities.getUuid();
-  cache.put("session_" + token, role, APP_CONFIG.TOKEN_TTL);
+  cache.put(sessionKey_(token), role, APP_CONFIG.TOKEN_TTL);
 
   return {
     token: token,
@@ -526,15 +452,19 @@ function login_(data) {
   };
 }
 
+function sessionKey_(token) {
+  return "session_" + token;
+}
+
 function requireRole_(token, allowedRoles) {
-  if (!token) {
+  if (!SESSION_TOKEN_PATTERN_.test(token)) {
     throw publicError_(
       "unauthorized",
       "انتهت الجلسة. سجّل الدخول مجددًا."
     );
   }
 
-  const role = cacheGet_("session_" + token);
+  const role = cacheGet_(sessionKey_(token));
 
   if (!role) {
     throw publicError_(
@@ -543,7 +473,7 @@ function requireRole_(token, allowedRoles) {
     );
   }
 
-  if (!Array.isArray(allowedRoles) || allowedRoles.indexOf(role) === -1) {
+  if (!allowedRoles.includes(role)) {
     throw publicError_(
       "forbidden",
       "هذه العملية غير مسموحة لهذا الحساب."
@@ -554,74 +484,13 @@ function requireRole_(token, allowedRoles) {
 }
 
 function logout_(token) {
-  if (token) {
-    cacheRemove_("session_" + token);
-  }
-
+  CacheService.getScriptCache().remove(sessionKey_(token));
+  RUNTIME_.cache[sessionKey_(token)] = null;
   return { loggedOut: true };
 }
 
-function sessionInfo_() {
-  const session = getSessionSettings_();
+/* إدارة الأعضاء والبطاقات وسجل كل عضو */
 
-  return {
-    startTime: session.startTime,
-    sessionType: session.sessionType,
-    attendanceCutoff: getAttendanceSettings_().attendanceCutoff,
-    date: today_()
-  };
-}
-
-function setSession_(data) {
-  const startTime = String(data.startTime || "").trim();
-  const sessionType = String(data.sessionType || "").trim();
-
-  if (!isValidTime_(startTime)) {
-    throw publicError_("invalid", "صيغة وقت البداية غير صحيحة.");
-  }
-
-  if (!sessionType || sessionType.length > 50) {
-    throw publicError_("invalid", "نوع الجلسة غير صحيح.");
-  }
-
-  setSetting_("وقت بداية الجلسة", startTime);
-  setSetting_("نوع الجلسة", sessionType);
-
-  return {
-    startTime: startTime,
-    sessionType: sessionType
-  };
-}
-
-function getAttendanceSettings_() {
-  return { attendanceCutoff: getSettings_()[ATTENDANCE_CUTOFF_KEY_] || "" };
-}
-
-function setAttendanceSettings_(data) {
-  const cutoff = typeof data.attendanceCutoff === "string"
-    ? data.attendanceCutoff.trim()
-    : null;
-
-  if (cutoff === null || (cutoff && !isValidTime_(cutoff))) {
-    throw publicError_("invalid", "أدخل وقتًا صحيحًا لإغلاق تسجيل الحضور.");
-  }
-
-  return withScriptLock_(function () {
-    setSetting_(ATTENDANCE_CUTOFF_KEY_, cutoff);
-    SpreadsheetApp.flush();
-    return { attendanceCutoff: cutoff };
-  });
-}
-
-/* =====================================================
-   4. إدارة الأعضاء
-   ===================================================== */
-
-/**
- * صفوف ورقة Members (A:F) من الكاش، أو من الورقة عند غيابه أو عند fresh=true.
- * كل صف مصفوفة من 6 نصوص. الصفوف الفارغة تبقى في مواضعها حتى يبقى
- * رقم الصف = الفهرس + 2.
- */
 function getMemberRows_(fresh) {
   if (!fresh) {
     if (RUNTIME_.memberRows) return RUNTIME_.memberRows;
@@ -630,8 +499,11 @@ function getMemberRows_(fresh) {
 
     if (cached) {
       try {
-        RUNTIME_.memberRows = JSON.parse(cached);
-        return RUNTIME_.memberRows;
+        const rows = JSON.parse(cached);
+        if (Array.isArray(rows)) {
+          RUNTIME_.memberRows = rows;
+          return rows;
+        }
       } catch (error) {
         // كاش تالف: نقرأ من الورقة
       }
@@ -645,13 +517,14 @@ function getMemberRows_(fresh) {
     : sheet.getRange(2, 1, lastRow - 1, 6).getDisplayValues();
 
   RUNTIME_.memberRows = rows;
+  RUNTIME_.memberRowsFresh = true;
   cachePut_(PERF_.MEMBERS_KEY, JSON.stringify(rows), PERF_.MEMBERS_TTL);
 
   return rows;
 }
 
-function listMembers_() {
-  const members = getMemberRows_()
+function listMembers_(fresh) {
+  const members = getMemberRows_(fresh === true)
     .filter(function (row) {
       return String(row[0]).trim() !== "";
     })
@@ -662,10 +535,6 @@ function listMembers_() {
   return { members: members };
 }
 
-/**
- * يجلب العضو ورقم صفه. يرجع null إذا لم يوجد.
- * القراءة من الكاش افتراضيًا؛ مرّر fresh=true قبل أي كتابة على صف العضو.
- */
 function getMemberRecord_(id, fresh) {
   if (!id) return null;
 
@@ -681,6 +550,53 @@ function getMemberRecord_(id, fresh) {
   }
 
   return null;
+}
+
+function requireMember_(id) {
+  const record = getMemberRecord_(id);
+  if (!record) throw publicError_("notFound", "العضو غير موجود.");
+  return record;
+}
+
+/** يُستدعى داخل القفل. رقم الصف من الكاش تلميح حتى يُتحقق من هويته. */
+function requireCurrentMember_(id) {
+  let record = getMemberRecord_(id);
+  if (!RUNTIME_.memberRowsFresh) {
+    const sheet = getSheet_(APP_CONFIG.SHEETS.MEMBERS);
+    if (record) {
+      try {
+        const row = sheet.getRange(record.rowNumber, 1, 1, 6).getDisplayValues()[0];
+        if (row[0].trim() === id) {
+          return { rowNumber: record.rowNumber, member: memberFromRow_(row) };
+        }
+      } catch (error) {
+        // قد يكون الصف القديم خارج حدود الورقة بعد حذف عضو.
+      }
+    }
+    record = getMemberRecord_(id, true);
+  }
+
+  if (!record) throw publicError_("notFound", "العضو غير موجود.");
+  return record;
+}
+
+function requireMemberStatus_(value) {
+  if (value !== "فعّال" && value !== "معطّل") {
+    throw publicError_("invalid", "حالة العضو غير صحيحة.");
+  }
+  return value;
+}
+
+function isMemberDisabled_(member) {
+  const status = member.status.trim().toLowerCase().replace(/[\u064B-\u065F]/g, "");
+  return status === "معطل" || status === "disabled" || status === "inactive";
+}
+
+function requireActiveMember_(member) {
+  if (isMemberDisabled_(member)) {
+    throw publicError_("memberDisabled", "هذا العضو معطّل. تواصل مع صاحب النظام.");
+  }
+  return member;
 }
 
 function memberPayload_(data) {
@@ -708,170 +624,87 @@ function validateMemberFields_(data) {
 }
 
 function addMember_(data) {
-  const { fullName, motherName, instrument } = validateMemberFields_(memberPayload_(data));
+  const fields = validateMemberFields_(memberPayload_(data));
 
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-
-  try {
-    const sheet = getSheet_(APP_CONFIG.SHEETS.MEMBERS);
+  return withScriptLock_(function () {
     const id = nextMemberId_();
-    const date = today_();
+    const member = Object.assign({ id: id, status: "فعّال", joinDate: today_() }, fields);
+    const name = sheetTextValue_(member.fullName);
 
-    sheet.appendRow([
-      id,
-      sheetTextValue_(fullName),
-
-      sheetTextValue_(motherName),
-      instrument,
-      "فعّال",
-      date
+    // نحفظ حجز الرقم في Attendance قبل إضافة العضو. يبقى صالحًا حتى بعد حذفه.
+    const attendance = getSheet_(APP_CONFIG.SHEETS.ATTENDANCE);
+    attendance.appendRow([id, name]);
+    getSheet_(APP_CONFIG.SHEETS.MEMBERS).appendRow([
+      id, name, sheetTextValue_(member.motherName), member.instrument,
+      member.status, member.joinDate
     ]);
 
-    const attendanceSheet = getSheet_(APP_CONFIG.SHEETS.ATTENDANCE);
-    attendanceSheet.appendRow([id, sheetTextValue_(fullName)]);
-    addAttendanceRowToMap_(id, attendanceSheet.getLastRow());
-
+    SpreadsheetApp.flush();
+    addAttendanceRowToMap_(id, attendance.getLastRow());
     invalidateMembers_();
-
-    return {
-      member: {
-        id: id,
-        fullName: fullName,
-  
-        motherName: motherName,
-        instrument: instrument,
-        status: "فعّال",
-        joinDate: date
-      }
-    };
-  } finally {
-    lock.releaseLock();
-  }
+    return { member: member };
+  });
 }
 
 function updateMember_(data) {
   data = memberPayload_(data);
-  const id = cleanText_(data.id, 20);
+  const id = requireMemberId_(data.id);
+  const fields = validateMemberFields_(data);
+  const newStatus = data.status === undefined ? null : requireMemberStatus_(data.status);
 
-  if (!id) {
-    throw publicError_("invalid", "رقم العضو مطلوب.");
-  }
+  return withScriptLock_(function () {
+    const record = requireCurrentMember_(id);
+    const member = Object.assign({}, record.member, fields, { status: newStatus || record.member.status });
+    const name = sheetTextValue_(member.fullName);
 
-  // الكتابة تحتاج رقم الصف الحقيقي، فنقرأ من الورقة مباشرة.
-  const record = getMemberRecord_(id, true);
+    getSheet_(APP_CONFIG.SHEETS.MEMBERS)
+      .getRange(record.rowNumber, 2, 1, 4)
+      .setValues([[name, sheetTextValue_(member.motherName), member.instrument, sheetTextValue_(member.status)]]);
 
-  if (!record) {
-    throw publicError_("notFound", "العضو غير موجود.");
-  }
-
-  const rowNumber = record.rowNumber;
-  const current = record.member;
-
-  const { fullName, motherName, instrument } = validateMemberFields_(data);
-
-  const sheet = getSheet_(APP_CONFIG.SHEETS.MEMBERS);
-
-  sheet.getRange(rowNumber, 2, 1, 3).setValues([[
-    sheetTextValue_(fullName),
-
-    sheetTextValue_(motherName),
-    instrument
-  ]]);
-
-  const attendanceSheet = getSheet_(APP_CONFIG.SHEETS.ATTENDANCE);
-  const attendanceRow = findAttendanceRow_(id);
-
-  if (attendanceRow) {
-    attendanceSheet.getRange(attendanceRow, 2)
-      .setValue(sheetTextValue_(fullName));
-  }
-
-  invalidateMembers_();
-
-  return {
-    member: memberFromRow_([
-      id,
-      fullName,
-  
-      motherName,
-      instrument,
-      current.status,
-      current.joinDate
-    ])
-  };
-}
-
-/**
- * حذف العضو من قائمة Members فقط.
- * نحتفظ بسجلات Attendance وLog للمحافظة على السجل التاريخي.
- * صلاحية owner مفروضة من routeAction_ قبل الوصول إلى هذه الدالة.
- */
-function deleteMember_(data) {
-  const id = cleanText_(data && data.id, 20);
-
-  if (!id || !/^[A-Za-z0-9_-]+$/.test(id)) {
-    throw publicError_("invalid", "رقم العضو غير صالح.");
-  }
-
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-
-  try {
-    // البحث من الورقة مباشرة لتجنب الاعتماد على بيانات الكاش.
-    const rowNumber = findMemberRow_(id);
-
-    if (!rowNumber) {
-      throw publicError_("notFound", "العضو غير موجود.");
+    const attendanceRow = findAttendanceRow_(id);
+    if (attendanceRow) {
+      getSheet_(APP_CONFIG.SHEETS.ATTENDANCE).getRange(attendanceRow, 2).setValue(name);
     }
 
-    getSheet_(APP_CONFIG.SHEETS.MEMBERS).deleteRow(rowNumber);
-
-    // إزالة قائمة الأعضاء وملخص لوحة المتابعة من الكاش.
+    SpreadsheetApp.flush();
     invalidateMembers_();
+    return { member: member };
+  });
+}
 
-    return {
-      id: id,
-      deleted: true,
-      historyPreserved: true
-    };
-  } finally {
-    lock.releaseLock();
-  }
+function deleteMember_(data) {
+  const id = requireMemberId_(data.id);
+  return withScriptLock_(function () {
+    const record = requireCurrentMember_(id);
+    getSheet_(APP_CONFIG.SHEETS.MEMBERS).deleteRow(record.rowNumber);
+    SpreadsheetApp.flush();
+    invalidateMembers_();
+    return { id: id, deleted: true, historyPreserved: true };
+  });
 }
 
 function setMemberStatus_(data) {
-  const id = cleanText_(data.id, 20);
-  const status = cleanText_(data.status, 20);
+  const id = requireMemberId_(data.id);
+  const status = requireMemberStatus_(data.status);
 
-  if (!id || ["فعّال", "معطّل"].indexOf(status) === -1) {
-    throw publicError_("invalid", "بيانات الحالة غير صحيحة.");
-  }
+  return withScriptLock_(function () {
+    const record = requireCurrentMember_(id);
+    getSheet_(APP_CONFIG.SHEETS.MEMBERS).getRange(record.rowNumber, 5).setValue(status);
+    SpreadsheetApp.flush();
+    invalidateMembers_();
+    return { id: id, status: status };
+  });
+}
 
-  const rowNumber = findMemberRow_(id);
-
-  if (!rowNumber) {
-    throw publicError_("notFound", "العضو غير موجود.");
-  }
-
-  getSheet_(APP_CONFIG.SHEETS.MEMBERS)
-    .getRange(rowNumber, 5)
-    .setValue(status);
-
-  invalidateMembers_();
-
-  return { id: id, status: status };
+function getMemberCard_(data) {
+  const member = requireMember_(requireMemberId_(data.id)).member;
+  return { member: { id: member.id, fullName: member.fullName, instrument: member.instrument } };
 }
 
 function getMember_(data) {
-  const id = cleanText_(data.id, 20);
-  const record = getMemberRecord_(id);
-
-  if (!record) {
-    throw publicError_("notFound", "العضو غير موجود.");
-  }
-
-  const member = record.member;
+  const id = requireMemberId_(data.id);
+  const member = requireMember_(id).member;
+  const joinDate = isValidDate_(member.joinDate) ? member.joinDate : "";
   const attendance = getSheet_(APP_CONFIG.SHEETS.ATTENDANCE);
   const lastColumn = Math.max(attendance.getLastColumn(), 2);
   const found = readAttendanceRow_(id, lastColumn);
@@ -896,7 +729,7 @@ function getMember_(data) {
       continue;
     }
 
-    if (member.joinDate && date < member.joinDate) {
+    if (joinDate && date < joinDate) {
       continue;
     }
 
@@ -937,52 +770,52 @@ function getMember_(data) {
   };
 }
 
-/* =====================================================
-   5. تسجيل الحضور بالمسح أو يدويًا
-   ===================================================== */
-
-function scanMember_(data) {
-  return checkInMember_(data, "مسح");
+function memberFromRow_(row) {
+  return {
+    id: String(row[0] || "").trim(),
+    fullName: String(row[1] || ""),
+    motherName: String(row[2] || ""),
+    instrument: String(row[3] || ""),
+    status: String(row[4] || ""),
+    joinDate: String(row[5] || "")
+  };
 }
 
-function manualCheckIn_(data) {
-  return checkInMember_(data, "يدوي");
+
+function nextMemberId_() {
+  let largest = 0;
+
+  [APP_CONFIG.SHEETS.MEMBERS, APP_CONFIG.SHEETS.ATTENDANCE].forEach(function (name) {
+    const sheet = getSheet_(name);
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) return;
+
+    sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues().forEach(function (row) {
+      const match = row[0].trim().match(/^M(\d+)$/i);
+      if (match && Number.isSafeInteger(Number(match[1]))) {
+        largest = Math.max(largest, Number(match[1]));
+      }
+    });
+  });
+
+  if (!Number.isSafeInteger(largest + 1)) throw new Error("Member ID range exhausted");
+  return "M" + String(largest + 1).padStart(3, "0");
 }
+
+/* تسجيل الحضور وصفوف وأعمدة ورقة Attendance */
 
 function checkInMember_(data, source) {
-  const id = cleanText_(data.id, 20);
-
-  if (!id) {
-    throw publicError_("invalid", "رقم العضو مطلوب.");
-  }
-
-  const record = getMemberRecord_(id);
-
-  if (!record) {
-    throw publicError_("notFound", "العضو غير موجود.");
-  }
-
-  return registerAttendance_(record.member, source);
+  return registerAttendance_(requireMemberId_(data.id), source);
 }
 
-function withScriptLock_(callback) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-
-  try {
-    return callback();
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-function registerAttendance_(member, source) {
-  const id = member.id;
-  const name = member.fullName;
+function registerAttendance_(id, source) {
   const result = withScriptLock_(function () {
-    const cutoff = getAttendanceSettings_().attendanceCutoff;
-    // نجدد الساعة بعد انتظار القفل كي يستخدم القرار والكتابة التوقيت نفسه.
+    const member = requireActiveMember_(requireCurrentMember_(id).member);
+    const name = member.fullName;
+    const cutoff = getAttendanceCutoff_();
+    // نقرأ الساعة بعد انتظار القفل كي يتطابق قرار السماح مع وقت التسجيل.
     RUNTIME_.now = null;
+    nowStamp_();
     enforceAttendanceCutoff_(id, cutoff);
 
     const attendanceRow = ensureAttendanceRow_(id, name);
@@ -1001,11 +834,17 @@ function registerAttendance_(member, source) {
     cell.setBackground(null);
     cell.setFontColor(null);
     SpreadsheetApp.flush();
+    invalidateSummary_();
     return { id: id, name: name, status: "ok", time: time };
   });
 
   if (result.status === "ok") {
-    appendLog_(id, name, "حاضر", source);
+    try {
+      appendLog_(id, result.name, "حاضر", source);
+    } catch (error) {
+      // Attendance حُفظت بالفعل. لا نُرجع فشلًا يوحي بأن العضو لم يسجّل.
+      console.error("Hadir could not append to Log: " + error.message);
+    }
   }
 
   return result;
@@ -1028,237 +867,6 @@ function enforceAttendanceCutoff_(id, cutoff) {
   );
 }
 
-/* =====================================================
-   6. اعتذارات الغياب والتأخير
-   ===================================================== */
-
-function findExcuseMember_(idValue, fresh) {
-  const id = typeof idValue === "string" ? idValue.trim() : "";
-
-  if (!/^[A-Za-z0-9_-]{1,20}$/.test(id)) {
-    throw publicError_("invalid", "أدخل رقم العضو الموجود على البطاقة.");
-  }
-
-  const record = getMemberRecord_(id, fresh);
-
-  if (!record) {
-    throw publicError_("notFound", "لم نجد عضوًا بهذا الرقم.");
-  }
-
-  return record.member;
-}
-
-function lookupExcuseMember_(data) {
-  const member = findExcuseMember_(data.id);
-  return { id: member.id, name: member.fullName };
-}
-
-function submitExcuse_(data) {
-  const type = data.type;
-  const reason = typeof data.reason === "string"
-    ? data.reason.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim()
-    : "";
-
-  if (type !== "absence" && type !== "late") {
-    throw publicError_("invalid", "اختر نوع الاعتذار.");
-  }
-
-  if (!reason || reason.length > EXCUSE_REASON_LIMIT_) {
-    throw publicError_("invalid", "السبب مطلوب، والحد الأقصى " + EXCUSE_REASON_LIMIT_ + " حرف.");
-  }
-
-  return withScriptLock_(function () {
-    const member = findExcuseMember_(data.id, true);
-    const date = today_();
-    const sheet = ensureAppSheet_(getSpreadsheet_(), APP_CONFIG.SHEETS.EXCUSES);
-    const existing = findExcuseRow_(sheet, date, member.id);
-    const row = existing || sheet.getLastRow() + 1;
-    if (!existing && row > sheet.getMaxRows()) {
-      sheet.insertRowsAfter(row - 1, 1);
-    }
-
-    const values = [
-      date,
-      sheetTextValue_(member.id),
-      sheetTextValue_(member.fullName),
-      EXCUSE_TYPES_[type],
-      sheetTextValue_(reason),
-      currentDateTime_()
-    ];
-
-    sheet.getRange(row, 1, 1, values.length).setNumberFormat("@").setValues([values]);
-    SpreadsheetApp.flush();
-    return { date: date, type: type };
-  });
-}
-
-function findExcuseRow_(sheet, date, id) {
-  const lastRow = sheet ? sheet.getLastRow() : 0;
-  if (lastRow < 2) return 0;
-
-  const rows = sheet.getRange(2, 1, lastRow - 1, 2).getDisplayValues();
-
-  for (let i = rows.length - 1; i >= 0; i--) {
-    if (rows[i][0].trim() === date && rows[i][1].trim() === id) {
-      return i + 2;
-    }
-  }
-
-  return 0;
-}
-
-function hasLateExcuse_(date, id) {
-  const sheet = getSpreadsheet_().getSheetByName(APP_CONFIG.SHEETS.EXCUSES);
-  const row = findExcuseRow_(sheet, date, id);
-
-  if (!row) return false;
-
-  const [type, reason] = sheet.getRange(row, 4, 1, 2).getDisplayValues()[0];
-  return type === EXCUSE_TYPES_.late && Boolean(reason.trim());
-}
-
-function getExcusesByDate_(data) {
-  const today = today_();
-  const date = data.date === undefined || data.date === "" ? today : data.date;
-  if (typeof date !== "string" || !isValidDate_(date) || date > today) {
-    throw publicError_("invalid", "اختر تاريخًا صحيحًا حتى اليوم.");
-  }
-
-  const column = findDateColumn_(date);
-  const hasSession = column > 0;
-  const attendance = readAttendanceByDate_(date, column);
-  const presentIds = new Set(attendance.records.map(function (record) {
-    return record.id;
-  }));
-  const records = readExcusesByDate_(date);
-
-  records.forEach(function (record) {
-    if (hasSession) record.attended = presentIds.has(record.id);
-  });
-
-  // غياب بلا عذر يُحتسب للأعضاء المؤهلين في يوم له عمود حضور.
-  if (hasSession) {
-    listMembers_().members.forEach(function (member) {
-      const id = member.id.trim();
-      const joinedLater = isValidDate_(member.joinDate) && member.joinDate > date;
-      if (presentIds.has(id) || records.has(id) || member.status === "معطّل" || joinedLater) {
-        return;
-      }
-
-      records.set(id, {
-        id: id,
-        name: member.fullName,
-        type: "unexcused",
-        reason: "",
-        submittedAt: "",
-        attended: false
-      });
-    });
-  }
-
-  const results = Array.from(records.values()).sort(function (a, b) {
-    return b.submittedAt.localeCompare(a.submittedAt) || a.name.localeCompare(b.name, "ar");
-  });
-  return { date: date, today: today, hasSession: hasSession, records: results };
-}
-
-function readExcusesByDate_(date) {
-  const records = new Map();
-  const sheet = getSpreadsheet_().getSheetByName(APP_CONFIG.SHEETS.EXCUSES);
-  const lastRow = sheet ? sheet.getLastRow() : 0;
-  if (lastRow < 2) return records;
-
-  sheet.getRange(2, 1, lastRow - 1, 6).getDisplayValues()
-    .forEach(function (row) {
-      const [savedDate, memberId, name, savedType, reason, submittedAt] = row;
-      const id = memberId.trim();
-      if (savedDate.trim() !== date || !id) return;
-
-      const label = savedType.trim();
-      if (label !== EXCUSE_TYPES_.absence && label !== EXCUSE_TYPES_.late) return;
-
-      const type = label === EXCUSE_TYPES_.late ? "late" : "absence";
-      records.set(id, {
-        id: id,
-        name: name,
-        type: type,
-        reason: reason,
-        submittedAt: submittedAt,
-        attended: null
-      });
-    });
-
-  return records;
-}
-
-/* =====================================================
-   7. سجل العمليات
-   ===================================================== */
-
-function logList_(data) {
-  const date = cleanText_(data.date, 10);
-  if (date && !isValidDate_(date)) {
-    throw publicError_("invalid", "التاريخ المحدد غير صحيح.");
-  }
-
-  const limit = Math.min(Math.max(Math.floor(Number(data.limit) || 100), 1), 500);
-  const sheet = getSheet_(APP_CONFIG.SHEETS.LOG);
-  const lastRow = sheet.getLastRow();
-  if (lastRow < 2) return { logs: [], total: 0 };
-
-  const startRow = date ? 2 : Math.max(2, lastRow - limit + 1);
-  const rows = sheet.getRange(startRow, 1, lastRow - startRow + 1, 5).getDisplayValues();
-  const logs = [];
-
-  for (let i = rows.length - 1; i >= 0 && logs.length < limit; i--) {
-    const [time, memberId, memberName, status, source] = rows[i];
-    if (!memberId.trim() || (date && time.slice(0, 10) !== date)) continue;
-    logs.push({ time: time, memberId: memberId, memberName: memberName, status: status, source: source });
-  }
-
-  return { logs: logs, total: logs.length };
-}
-
-/* =====================================================
-   8. دوال مساعدة للأعضاء والحضور
-   ===================================================== */
-
-function memberFromRow_(row) {
-  return {
-    id: String(row[0] || ""),
-    fullName: String(row[1] || ""),
-    motherName: String(row[2] || ""),
-    instrument: String(row[3] || ""),
-    status: String(row[4] || ""),
-    joinDate: String(row[5] || "")
-  };
-}
-
-/**
- * رقم صف العضو من الورقة مباشرة (للكتابة). لا يستعمل الكاش عمدًا.
- */
-function findMemberRow_(id) {
-  if (!id) return 0;
-
-  const sheet = getSheet_(APP_CONFIG.SHEETS.MEMBERS);
-  const lastRow = sheet.getLastRow();
-
-  if (lastRow < 2) return 0;
-
-  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
-
-  for (let i = 0; i < ids.length; i++) {
-    if (String(ids[i][0]).trim() === id) return i + 2;
-  }
-
-  return 0;
-}
-
-/**
- * خريطة { ID: رقم الصف } لورقة Attendance.
- * الكاش هنا "تلميح" فقط: readAttendanceRow_ يتحقق من الرقم عند كل قراءة،
- * فإذا تغيّر ترتيب الصفوف يدويًا تُعاد بناء الخريطة تلقائيًا.
- */
 function getAttendanceRowMap_(fresh) {
   if (!fresh) {
     if (RUNTIME_.attMap) return RUNTIME_.attMap;
@@ -1267,7 +875,7 @@ function getAttendanceRowMap_(fresh) {
 
     if (cached) {
       try {
-        RUNTIME_.attMap = JSON.parse(cached);
+        RUNTIME_.attMap = Object.assign(Object.create(null), JSON.parse(cached));
         return RUNTIME_.attMap;
       } catch (error) {
         // كاش تالف: نعيد البناء
@@ -1277,7 +885,7 @@ function getAttendanceRowMap_(fresh) {
 
   const sheet = getSheet_(APP_CONFIG.SHEETS.ATTENDANCE);
   const lastRow = sheet.getLastRow();
-  const map = {};
+  const map = Object.create(null);
 
   if (lastRow >= 2) {
     const ids = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
@@ -1303,7 +911,7 @@ function addAttendanceRowToMap_(id, row) {
   if (!raw) return;
 
   try {
-    const map = JSON.parse(raw);
+    const map = Object.assign(Object.create(null), JSON.parse(raw));
     map[id] = row;
     RUNTIME_.attMap = map;
     cachePut_(PERF_.ATT_ROWS_KEY, JSON.stringify(map), PERF_.ATT_ROWS_TTL);
@@ -1313,10 +921,6 @@ function addAttendanceRowToMap_(id, row) {
   }
 }
 
-/**
- * يقرأ صف حضور العضو من العمود A حتى lastCol بقراءة واحدة،
- * ويتحقق أن الصف يخص العضو فعلًا. يرجع { row, values } أو null.
- */
 function readAttendanceRow_(id, lastCol) {
   if (!id) return null;
 
@@ -1371,9 +975,6 @@ function ensureAttendanceRow_(id, name) {
   return row;
 }
 
-/**
- * رقم عمود تاريخ اليوم إن وُجد (وإلا 0). يتحقق من الكاش بقراءة ترويسة واحدة.
- */
 function getTodayColumn_() {
   const date = today_();
   const key = PERF_.ATT_COL_KEY + date;
@@ -1446,24 +1047,6 @@ function findDateColumn_(date) {
   return 0;
 }
 
-function nextMemberId_() {
-  // دائمًا من الورقة مباشرة (يُستدعى داخل قفل addMember_)
-  const sheet = getSheet_(APP_CONFIG.SHEETS.MEMBERS);
-  const lastRow = sheet.getLastRow();
-  let largest = 0;
-
-  if (lastRow >= 2) {
-    sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues()
-      .forEach(function (row) {
-        const match = String(row[0]).match(/^M(\d+)$/);
-
-        if (match) largest = Math.max(largest, Number(match[1]));
-      });
-  }
-
-  return "M" + String(largest + 1).padStart(3, "0");
-}
-
 function appendLog_(id, name, status, source) {
   getSheet_(APP_CONFIG.SHEETS.LOG).appendRow([
     currentDateTime_(),
@@ -1472,244 +1055,194 @@ function appendLog_(id, name, status, source) {
     status,
     source
   ]);
-
-  // أي سطر جديد في Log قد يغيّر أرقام لوحة المتابعة
-  invalidateSummary_();
 }
 
-/* =====================================================
-   9. الإعدادات والتاريخ والنصوص
-   ===================================================== */
+/* طلب الاعتذار العام والتقرير اليومي لصاحب النظام */
 
-function getSpreadsheet_() {
-  if (!RUNTIME_.ss) {
-    RUNTIME_.ss = SpreadsheetApp.getActiveSpreadsheet();
-  }
-  return RUNTIME_.ss;
+function lookupExcuseMember_(data) {
+  const record = getMemberRecord_(requireMemberId_(data.id));
+  if (!record) throw publicError_("notFound", "لم نجد عضوًا بهذا الرقم.");
+
+  const member = requireActiveMember_(record.member);
+  return { id: member.id, name: member.fullName };
 }
 
-function ensureAppSheet_(ss, name) {
-  const sheet = ss.getSheetByName(name) || ss.insertSheet(name);
+function submitExcuse_(data) {
+  const id = requireMemberId_(data.id);
+  const type = data.type;
+  const reason = typeof data.reason === "string"
+    ? data.reason.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim()
+    : "";
 
-  if (sheet.getLastRow() === 0) {
-    const headers = APP_CONFIG.HEADERS[name];
-    sheet.getRange(1, 1, 1, headers.length)
-      .setValues([headers])
-      .setFontWeight("bold");
-    sheet.setFrozenRows(1);
+  if (type !== "absence" && type !== "late") {
+    throw publicError_("invalid", "اختر نوع الاعتذار.");
   }
 
-  return sheet;
-}
-
-function getSheet_(name) {
-  if (RUNTIME_.sheets[name]) return RUNTIME_.sheets[name];
-
-  const ss = getSpreadsheet_();
-  const sheet = ss && ss.getSheetByName(name);
-
-  if (!sheet) {
-    throw new Error(
-      'الورقة "' + name + '" غير موجودة. شغّل setupHadir() أولًا.'
-    );
+  if (!reason || reason.length > EXCUSE_REASON_LIMIT_) {
+    throw publicError_("invalid", "السبب مطلوب، والحد الأقصى " + EXCUSE_REASON_LIMIT_ + " حرف.");
   }
 
-  RUNTIME_.sheets[name] = sheet;
-  return sheet;
+  return withScriptLock_(function () {
+    const member = requireActiveMember_(requireCurrentMember_(id).member);
+    const date = today_();
+    const sheet = ensureAppSheet_(getSpreadsheet_(), APP_CONFIG.SHEETS.EXCUSES);
+    const existing = findExcuseRow_(sheet, date, member.id);
+    const row = existing || sheet.getLastRow() + 1;
+    if (!existing && row > sheet.getMaxRows()) {
+      sheet.insertRowsAfter(row - 1, 1);
+    }
+
+    const values = [
+      date,
+      sheetTextValue_(member.id),
+      sheetTextValue_(member.fullName),
+      EXCUSE_TYPES_[type],
+      sheetTextValue_(reason),
+      currentDateTime_()
+    ];
+
+    sheet.getRange(row, 1, 1, values.length).setNumberFormat("@").setValues([values]);
+    SpreadsheetApp.flush();
+    return { date: date, type: type };
+  });
 }
 
-function getSettings_() {
-  if (RUNTIME_.settings) return RUNTIME_.settings;
+function findExcuseRow_(sheet, date, id) {
+  const lastRow = sheet ? sheet.getLastRow() : 0;
+  if (lastRow < 2) return 0;
 
-  const sheet = getSheet_(APP_CONFIG.SHEETS.SETTINGS);
-  const lastRow = sheet.getLastRow();
-  const settings = Object.create(null);
+  const rows = sheet.getRange(2, 1, lastRow - 1, 2).getDisplayValues();
 
-  if (lastRow >= 2) {
-    sheet.getRange(2, 1, lastRow - 1, 2).getDisplayValues()
-      .forEach(function (row) {
-        const key = String(row[0] || "").trim();
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (rows[i][0].trim() === date && rows[i][1].trim() === id) {
+      return i + 2;
+    }
+  }
 
-        if (key) settings[key] = String(row[1] || "").trim();
+  return 0;
+}
+
+function hasLateExcuse_(date, id) {
+  const sheet = getSpreadsheet_().getSheetByName(APP_CONFIG.SHEETS.EXCUSES);
+  const row = findExcuseRow_(sheet, date, id);
+
+  if (!row) return false;
+
+  const [type, reason] = sheet.getRange(row, 4, 1, 2).getDisplayValues()[0];
+  return type === EXCUSE_TYPES_.late && Boolean(reason.trim());
+}
+
+function getExcusesByDate_(data) {
+  const today = today_();
+  const date = data.date === undefined || data.date === "" ? today : data.date;
+  if (typeof date !== "string" || !isValidDate_(date) || date > today) {
+    throw publicError_("invalid", "اختر تاريخًا صحيحًا حتى اليوم.");
+  }
+
+  const column = findDateColumn_(date);
+  const hasSession = column > 0;
+  const attendance = readAttendanceByDate_(date, column);
+  const presentIds = new Set(attendance.records.map(function (record) {
+    return record.id;
+  }));
+  const records = readExcusesByDate_(date);
+
+  records.forEach(function (record) {
+    if (hasSession) record.attended = presentIds.has(record.id);
+  });
+
+  // غياب بلا عذر يُحتسب للأعضاء المؤهلين في يوم له عمود حضور.
+  if (hasSession) {
+    listMembers_(true).members.forEach(function (member) {
+      const id = member.id.trim();
+      const joinedLater = isValidDate_(member.joinDate) && member.joinDate > date;
+      if (presentIds.has(id) || records.has(id) || isMemberDisabled_(member) || joinedLater) {
+        return;
+      }
+
+      records.set(id, {
+        id: id,
+        name: member.fullName,
+        type: "unexcused",
+        reason: "",
+        submittedAt: "",
+        attended: false
       });
+    });
   }
 
-  RUNTIME_.settings = settings;
-  return settings;
+  const results = Array.from(records.values()).sort(function (a, b) {
+    return b.submittedAt.localeCompare(a.submittedAt) || a.name.localeCompare(b.name, "ar");
+  });
+  return { date: date, today: today, hasSession: hasSession, records: results };
 }
 
-/**
- * وقت البداية ونوع الجلسة فقط (بدون كلمات السر) مع كاش قصير.
- * يُمسح الكاش تلقائيًا عند setSetting_.
- */
-function getSessionSettings_() {
-  const cached = cacheGet_(PERF_.SESSION_CACHE_KEY);
+function readExcusesByDate_(date) {
+  const records = new Map();
+  const sheet = getSpreadsheet_().getSheetByName(APP_CONFIG.SHEETS.EXCUSES);
+  const lastRow = sheet ? sheet.getLastRow() : 0;
+  if (lastRow < 2) return records;
 
-  if (cached) {
-    try {
-      const parsed = JSON.parse(cached);
+  // نقرأ التواريخ وحدها أولًا، ثم تفاصيل اليوم فقط في ترتيب الإرسال المعتاد.
+  // الفلترة داخل النطاق تحمي النتيجة إذا أُعيد ترتيب الأوراق يدويًا.
+  const dates = sheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+  const first = dates.findIndex(function (row) { return row[0].trim() === date; });
+  if (first === -1) return records;
 
-      if (parsed && parsed.startTime && parsed.sessionType) {
-        return parsed;
-      }
-    } catch (error) {
-      // نتجاهل الكاش التالف ونقرأ من الورقة
-    }
+  let last = dates.length - 1;
+  while (dates[last][0].trim() !== date) last--;
+
+  sheet.getRange(first + 2, 1, last - first + 1, 6).getDisplayValues()
+    .forEach(function (row) {
+      const [savedDate, memberId, name, savedType, reason, submittedAt] = row;
+      const id = memberId.trim();
+      if (savedDate.trim() !== date || !id) return;
+
+      const label = savedType.trim();
+      if (label !== EXCUSE_TYPES_.absence && label !== EXCUSE_TYPES_.late) return;
+
+      const type = label === EXCUSE_TYPES_.late ? "late" : "absence";
+      records.set(id, {
+        id: id,
+        name: name,
+        type: type,
+        reason: reason,
+        submittedAt: submittedAt,
+        attended: null
+      });
+    });
+
+  return records;
+}
+
+/* السجل اليومي وملخص لوحة المتابعة */
+
+function logList_(data) {
+  const date = typeof data.date === "string" ? data.date.trim() : "";
+  if (date && !isValidDate_(date)) {
+    throw publicError_("invalid", "التاريخ المحدد غير صحيح.");
   }
 
-  const settings = getSettings_();
-  const result = {
-    startTime: String(settings["وقت بداية الجلسة"] || "08:00"),
-    sessionType: String(settings["نوع الجلسة"] || "بروفة")
-  };
-
-  cachePut_(
-    PERF_.SESSION_CACHE_KEY,
-    JSON.stringify(result),
-    PERF_.SESSION_CACHE_TTL
-  );
-
-  return result;
-}
-
-function setSetting_(key, value) {
-  const sheet = getSheet_(APP_CONFIG.SHEETS.SETTINGS);
+  const limit = Math.min(Math.max(Math.floor(Number(data.limit) || 100), 1), 500);
+  const sheet = getSheet_(APP_CONFIG.SHEETS.LOG);
   const lastRow = sheet.getLastRow();
-  let written = false;
+  if (lastRow < 2) return { logs: [], total: 0 };
 
-  if (lastRow >= 2) {
-    const rows = sheet.getRange(2, 1, lastRow - 1, 2).getDisplayValues();
+  const startRow = date ? 2 : Math.max(2, lastRow - limit + 1);
+  const rows = sheet.getRange(startRow, 1, lastRow - startRow + 1, 5).getDisplayValues();
+  const logs = [];
 
-    for (let i = rows.length - 1; i >= 0; i--) {
-      if (String(rows[i][0]).trim() === key) {
-        const cell = sheet.getRange(i + 2, 2);
-        cell.setNumberFormat("@");
-        cell.setValue(sheetTextValue_(value));
-        written = true;
-        break;
-      }
-    }
+  for (let i = rows.length - 1; i >= 0 && logs.length < limit; i--) {
+    const [time, memberId, memberName, status, source] = rows[i];
+    if (!memberId.trim() || (date && time.slice(0, 10) !== date)) continue;
+    logs.push({ time: time, memberId: memberId, memberName: memberName, status: status, source: source });
   }
 
-  if (!written) {
-    if (lastRow === sheet.getMaxRows()) {
-      sheet.insertRowsAfter(lastRow, 1);
-    }
-
-    sheet.getRange(lastRow + 1, 1, 1, 2)
-      .setNumberFormat("@")
-      .setValues([[key, sheetTextValue_(value)]]);
-  }
-
-  RUNTIME_.settings = null;
-  cacheRemove_(PERF_.SESSION_CACHE_KEY);
+  return { logs: logs, total: logs.length };
 }
-
-/**
- * الوقت الحالي مرة واحدة لكل طلب، فتتطابق كل القيم
- * (حساب التأخير، الوقت المسجَّل، السجل) على لحظة واحدة.
- */
-function nowStamp_() {
-  if (!RUNTIME_.now) {
-    RUNTIME_.now = Utilities.formatDate(
-      new Date(),
-      APP_CONFIG.TIME_ZONE,
-      "yyyy-MM-dd HH:mm:ss"
-    );
-  }
-
-  return RUNTIME_.now;
-}
-
-function today_() {
-  return nowStamp_().slice(0, 10);
-}
-
-function currentTime_() {
-  return nowStamp_().slice(11, 16);
-}
-
-function currentDateTime_() {
-  return nowStamp_();
-}
-
-function addDays_(dateString, days) {
-  const parts = dateString.split("-").map(Number);
-  const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-  date.setUTCDate(date.getUTCDate() + days);
-
-  return [
-    date.getUTCFullYear(),
-    String(date.getUTCMonth() + 1).padStart(2, "0"),
-    String(date.getUTCDate()).padStart(2, "0")
-  ].join("-");
-}
-
-function isValidDate_(date) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-
-  const parts = date.split("-").map(Number);
-  const value = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-
-  return value.getUTCFullYear() === parts[0] &&
-    value.getUTCMonth() === parts[1] - 1 &&
-    value.getUTCDate() === parts[2];
-}
-
-function isValidTime_(time) {
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
-}
-
-function cleanText_(value, maxLength) {
-  return String(value == null ? "" : value)
-    .replace(/[\u0000-\u001F\u007F]/g, "")
-    .trim()
-    .slice(0, maxLength || 200);
-}
-
-function sheetTextValue_(value) {
-  const text = String(value == null ? "" : value);
-
-  return /^[\s\uFEFF]*[=+\-@]/.test(text) ? "'" + text : text;
-}
-
-function normalizeArabic_(value) {
-  return String(value || "")
-    .trim()
-    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
-    .replace(/\s+/g, " ");
-}
-
-function publicError_(code, message) {
-  const error = new Error(message);
-  error.isPublicError = true;
-  error.code = code;
-  return error;
-}
-
-function errorResponse_(code, message) {
-  return {
-    ok: false,
-    error: code,
-    message: message
-  };
-}
-
-function jsonOutput_(data) {
-  return ContentService
-    .createTextOutput(JSON.stringify(data))
-    .setMimeType(ContentService.MimeType.JSON);
-}
-
-/* =====================================================
-   10. سجل الحضور حسب التاريخ
-   ===================================================== */
 
 function getAttendanceByDate_(data) {
-  const date = cleanText_(data && data.date, 10);
+  const date = typeof data.date === "string" ? data.date.trim() : "";
 
   if (!isValidDate_(date)) {
     throw publicError_("invalid", "التاريخ المحدد غير صحيح.");
@@ -1769,15 +1302,17 @@ function readAttendanceByDate_(date, column = findDateColumn_(date)) {
   const dateValues = dateRange.getDisplayValues();
 
   const records = [];
+  const recordedIds = new Set();
 
   for (let i = 0; i < rowCount; i++) {
     const memberId = String(idNameValues[i][0] || "").trim();
     const fullName = String(idNameValues[i][1] || "").trim();
     const attendanceValue = String(dateValues[i][0] || "").trim();
 
-    if (!memberId || !attendanceValue) {
+    if (!memberId || !attendanceValue || recordedIds.has(memberId)) {
       continue;
     }
+    recordedIds.add(memberId);
 
     const timeMatch = attendanceValue.match(/([01]?\d|2[0-3]):[0-5]\d/);
     const time = timeMatch ? timeMatch[0] : attendanceValue;
@@ -1801,14 +1336,6 @@ function readAttendanceByDate_(date, column = findDateColumn_(date)) {
   };
 }
 
-/* =====================================================
-   11. ملخص لوحة المتابعة (action: summary)
-   ===================================================== */
-
-/**
- * الملخص يُخزَّن 15 ثانية ويُبطَل فورًا مع أي سطر جديد في Log
- * وعند إضافة/تعديل/تعطيل عضو.
- */
 function getSummary_() {
   const key = PERF_.SUMMARY_KEY + today_();
   const cached = cacheGet_(key);
@@ -1831,37 +1358,26 @@ function getSummary_() {
 function computeSummary_() {
   const date = today_();
 
-  // كل تسجيل في Attendance يُحتسب حضورًا بغض النظر عن حالة العضوية أو الوقت.
   const attendance = getAttendanceByDate_({ date: date });
-  const members = listMembers_().members;
-  const memberIds = {};
-
-  members.forEach(function (member) {
-    memberIds[member.id] = true;
+  const members = listMembers_().members.filter(function (member) {
+    return !isMemberDisabled_(member);
   });
+  const memberIds = new Set(members.map(function (member) { return member.id; }));
 
   const records = attendance.records.filter(function (record) {
-    return memberIds[record.id];
+    return memberIds.has(record.id);
   });
   const present = records.length;
   const absent = Math.max(0, members.length - present);
 
   // آخر 5 تسجيلات (الأحدث أولًا؛ عند تساوي الدقيقة يُعتمد ترتيب الصف)
-  const recentCheckIns = records
-    .map(function (record, index) {
-      return { record: record, index: index };
-    })
-    .sort(function (a, b) {
-      const byTime = b.record.time.localeCompare(a.record.time);
-      return byTime !== 0 ? byTime : b.index - a.index;
-    })
-    .slice(0, 5)
-    .map(function (item) {
+  const recentCheckIns = records.slice(-5).reverse()
+    .map(function (record) {
       return {
-        memberId: item.record.id,
-        memberName: item.record.fullName,
-        status: item.record.status,
-        time: item.record.time
+        memberId: record.id,
+        memberName: record.fullName,
+        status: record.status,
+        time: record.time
       };
     });
 
@@ -1872,4 +1388,221 @@ function computeSummary_() {
     absent: absent,
     recentCheckIns: recentCheckIns
   };
+}
+
+/* نقطة دخول تطبيق الويب وصلاحيات المسارات */
+
+const OWNER_ONLY_ = Object.freeze(["owner"]);
+const ATTENDANCE_ROLES_ = Object.freeze(["observer", "owner"]);
+
+// أي مسار محمي يصرّح بأدواره هنا. الدوال أدناه لا تقرأ الدور من بيانات العميل.
+const API_ROUTES_ = Object.freeze({
+  login: { handle: login_ },
+  lookupExcuseMember: { handle: lookupExcuseMember_ },
+  submitExcuse: { handle: submitExcuse_ },
+  logout: { roles: ATTENDANCE_ROLES_, handle: function (data, token) { return logout_(token); } },
+  sessionInfo: { roles: ATTENDANCE_ROLES_, handle: sessionInfo_ },
+  attendanceSettings: { roles: OWNER_ONLY_, handle: getAttendanceSettings_ },
+  setAttendanceSettings: { roles: OWNER_ONLY_, handle: setAttendanceSettings_ },
+  setSession: { roles: OWNER_ONLY_, handle: setSession_ },
+  checkIn: { roles: ATTENDANCE_ROLES_, handle: function (data) { return checkInMember_(data, "تسجيل"); } },
+  scan: { roles: ATTENDANCE_ROLES_, handle: function (data) { return checkInMember_(data, "مسح"); } },
+  manualCheckIn: { roles: ATTENDANCE_ROLES_, handle: function (data) { return checkInMember_(data, "يدوي"); } },
+  summary: { roles: OWNER_ONLY_, handle: getSummary_ },
+  listMembers: { roles: OWNER_ONLY_, handle: listMembers_ },
+  addMember: { roles: OWNER_ONLY_, handle: addMember_ },
+  updateMember: { roles: OWNER_ONLY_, handle: updateMember_ },
+  deleteMember: { roles: OWNER_ONLY_, handle: deleteMember_ },
+  setMemberStatus: { roles: OWNER_ONLY_, handle: setMemberStatus_ },
+  getMember: { roles: OWNER_ONLY_, handle: getMember_ },
+  getMemberCard: { roles: OWNER_ONLY_, handle: getMemberCard_ },
+  logList: { roles: OWNER_ONLY_, handle: logList_ },
+  getAttendanceByDate: { roles: OWNER_ONLY_, handle: getAttendanceByDate_ },
+  getExcusesByDate: { roles: OWNER_ONLY_, handle: getExcusesByDate_ }
+});
+
+function doGet() {
+  return jsonOutput_({
+    ok: true,
+    app: APP_CONFIG.NAME,
+    message: "خدمة حاضر تعمل."
+  });
+}
+
+function doPost(e) {
+  try {
+    const request = readApiRequest_(e);
+    const result = routeAction_(request.action, request.token, request.data);
+    return jsonOutput_({ ok: true, data: result === undefined ? {} : result });
+  } catch (error) {
+    if (error && error.isPublicError) {
+      return jsonOutput_(errorResponse_(error.code, error.message));
+    }
+
+    console.error(error && error.stack ? error.stack : error);
+    return jsonOutput_(errorResponse_("server", "حدث خطأ أثناء تنفيذ الطلب. حاول مرة أخرى."));
+  }
+}
+
+function readApiRequest_(event) {
+  const raw = event && event.postData && event.postData.contents;
+  if (typeof raw !== "string" || !raw.length || raw.length > 32000) {
+    throw publicError_("invalid", "الطلب غير مكتمل أو حجمه غير صالح.");
+  }
+
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch (error) {
+    throw publicError_("invalid", "صيغة الطلب غير صالحة.");
+  }
+
+  const action = body && typeof body.action === "string" ? body.action.trim() : "";
+  if (!action) {
+    throw publicError_("invalid", "اسم العملية مطلوب.");
+  }
+
+  return {
+    action: action,
+    token: typeof body.token === "string" ? body.token.trim() : "",
+    data: body.data && typeof body.data === "object" && !Array.isArray(body.data)
+      ? body.data
+      : {}
+  };
+}
+
+function routeAction_(action, token, data) {
+  if (!Object.prototype.hasOwnProperty.call(API_ROUTES_, action)) {
+    throw publicError_("invalid", "العملية المطلوبة غير معروفة.");
+  }
+
+  const route = API_ROUTES_[action];
+  if (route.roles) {
+    if (SESSION_TOKEN_PATTERN_.test(token)) {
+      prefetchForAction_(action, token);
+    }
+    requireRole_(token, route.roles);
+  }
+
+  return route.handle(data, token);
+}
+
+/** تجميع قراءات كاش الجلسة والبيانات المطلوبة في نداء واحد عند الإمكان. */
+function prefetchForAction_(action, token) {
+  const keys = [sessionKey_(token), PERF_.SPREADSHEET_ID_KEY];
+
+  if (action === "checkIn" || action === "scan" || action === "manualCheckIn") {
+    keys.push(PERF_.MEMBERS_KEY, PERF_.ATT_ROWS_KEY, PERF_.ATT_COL_KEY + today_());
+  } else if (action === "listMembers" || action === "getMemberCard") {
+    keys.push(PERF_.MEMBERS_KEY);
+  } else if (action === "getMember") {
+    keys.push(PERF_.MEMBERS_KEY, PERF_.ATT_ROWS_KEY);
+  } else if (action === "summary") {
+    keys.push(PERF_.SUMMARY_KEY + today_(), PERF_.MEMBERS_KEY);
+  }
+
+  prefetchCache_(keys);
+}
+
+function publicError_(code, message) {
+  const error = new Error(message);
+  error.isPublicError = true;
+  error.code = code;
+  return error;
+}
+
+function errorResponse_(code, message) {
+  return { ok: false, error: code, message: message };
+}
+
+function jsonOutput_(data) {
+  return ContentService.createTextOutput(JSON.stringify(data))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/* تهيئة الأوراق وإدارة مشغّل الكاش */
+
+/** يهيئ الجدول المرتبط ويحفظ معرّفه لاستخدام Web App بعد النشر. */
+function setupHadir() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  if (!ss) {
+    throw new Error(
+      "افتح Apps Script من داخل ملف Google Sheets الخاص بنظام حاضر."
+    );
+  }
+
+  RUNTIME_.ss = ss;
+  ss.setSpreadsheetTimeZone(APP_CONFIG.TIME_ZONE);
+
+  Object.keys(APP_CONFIG.HEADERS).forEach(function (sheetName) {
+    const sheet = ensureAppSheet_(ss, sheetName);
+    const headers = APP_CONFIG.HEADERS[sheetName];
+    const existing = sheet
+      .getRange(1, 1, 1, headers.length)
+      .getDisplayValues()[0];
+
+    const matches = headers.every(function (header, index) {
+      return existing[index] === header;
+    });
+
+    if (!matches) {
+      throw new Error(
+        'عناوين الأعمدة غير مطابقة في ورقة "' +
+          sheetName +
+          '". لم يتم تعديل الورقة لتجنب إتلاف البيانات.'
+      );
+    }
+  });
+
+  const settingsSheet = ss.getSheetByName(APP_CONFIG.SHEETS.SETTINGS);
+  const existingSettings = getSettings_();
+  settingsSheet.getRange("A:B").setNumberFormat("@");
+
+  APP_CONFIG.DEFAULT_SETTINGS.forEach(function (item) {
+    if (!(item[0] in existingSettings)) {
+      settingsSheet.appendRow(item);
+    }
+  });
+
+  const membersSheet = ss.getSheetByName(APP_CONFIG.SHEETS.MEMBERS);
+  const attendanceSheet = ss.getSheetByName(APP_CONFIG.SHEETS.ATTENDANCE);
+  membersSheet.getRange("A:A").setNumberFormat("@");
+  attendanceSheet.getRange("A:B").setNumberFormat("@");
+
+  SpreadsheetApp.flush();
+  PropertiesService.getScriptProperties().setProperty(SPREADSHEET_ID_PROPERTY_, ss.getId());
+  clearAppCaches_();
+
+  return {
+    ok: true,
+    message: "تم تجهيز قاعدة بيانات حاضر."
+  };
+}
+
+function installTriggers() {
+  removeTriggers();
+
+  ScriptApp.newTrigger("warmCaches")
+    .timeBased()
+    .everyMinutes(5)
+    .create();
+
+  return { ok: true, message: "تم تفعيل تدفئة الكاش كل 5 دقائق." };
+}
+
+function removeTriggers() {
+  ScriptApp.getProjectTriggers().forEach(function (trigger) {
+    if (trigger.getHandlerFunction() === "warmCaches") {
+      ScriptApp.deleteTrigger(trigger);
+    }
+  });
+
+  return { ok: true };
+}
+
+function warmCaches() {
+  getMemberRows_(true);
+  getAttendanceRowMap_(true);
+  getTodayColumn_();
 }

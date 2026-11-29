@@ -7,25 +7,6 @@
  */
 
 /**
- * تحويل النص إلى صيغة آمنة للعرض داخل HTML.
- * الأفضل عند بناء الواجهات استخدام textContent،
- * وهذه الدالة متاحة عند الحاجة لبناء HTML نصي آمن.
- */
-function escapeHTML(value) {
-  const replacements = {
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  };
-
-  return String(value ?? "").replace(/[&<>"']/g, function (character) {
-    return replacements[character];
-  });
-}
-
-/**
  * إظهار رسالة مؤقتة للمستخدم.
  *
  * الأنواع المدعومة:
@@ -47,7 +28,7 @@ function showToast(message, type = "info", duration = 3500) {
   const safeType = allowedTypes.includes(type) ? type : "info";
 
   const toast = document.createElement("div");
-  toast.className = `toast-message toast-${safeType}`;
+  toast.className = `toast-message ${safeType}`;
   toast.setAttribute("role", safeType === "error" ? "alert" : "status");
   toast.textContent = String(message ?? "");
 
@@ -79,103 +60,6 @@ function showSuccess(message, duration) {
 
 function showError(message, duration) {
   showToast(message, "error", duration);
-}
-
-function showWarning(message, duration) {
-  showToast(message, "warning", duration);
-}
-
-function showInfo(message, duration) {
-  showToast(message, "info", duration);
-}
-
-/**
- * تنسيق التاريخ باستخدام التوقيت المحلي للجهاز.
- * نستخدم التاريخ بصيغة YYYY-MM-DD عند التعامل مع API.
- */
-function getLocalDateString(date = new Date()) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
-/**
- * عرض التاريخ بصيغة عربية مفهومة.
- * يقبل YYYY-MM-DD أو كائن Date.
- */
-function formatDateArabic(value, options = {}) {
-  let date;
-
-  if (value instanceof Date) {
-    date = value;
-  } else if (typeof value === "string") {
-    const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-
-    if (match) {
-      date = new Date(
-        Number(match[1]),
-        Number(match[2]) - 1,
-        Number(match[3])
-      );
-    } else {
-      date = new Date(value);
-    }
-  } else {
-    date = new Date(value);
-  }
-
-  if (Number.isNaN(date.getTime())) {
-    return "تاريخ غير صالح";
-  }
-
-  return new Intl.DateTimeFormat("ar-SY", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    ...options
-  }).format(date);
-}
-
-/**
- * تنسيق الوقت بصيغة HH:mm.
- */
-function formatTime(value) {
-  if (typeof value === "string") {
-    const match = value.match(/^(\d{1,2}):(\d{2})/);
-
-    if (match) {
-      return `${match[1].padStart(2, "0")}:${match[2]}`;
-    }
-  }
-
-  const date = value instanceof Date ? value : new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "--:--";
-  }
-
-  return new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false
-  }).format(date);
-}
-
-/**
- * قراءة قيمة معامل من رابط الصفحة.
- * مثال: member.html?id=M001
- */
-function getQueryParam(name) {
-  return new URLSearchParams(window.location.search).get(name);
-}
-
-/**
- * التأكد من وجود قيمة نصية بعد إزالة الفراغات.
- */
-function isNonEmptyString(value) {
-  return typeof value === "string" && value.trim().length > 0;
 }
 
 /**
@@ -247,34 +131,5 @@ function playFeedbackSound(type = "success") {
     };
   } catch (error) {
     // الصوت ميزة إضافية، ولا يجب أن يعطّل الصفحة.
-  }
-}
-
-/**
- * تغيير حالة التحميل على زر.
- * يحافظ على النص الأصلي لإعادته بعد انتهاء العملية.
- */
-function setButtonLoading(button, isLoading, loadingText = "يرجى الانتظار...") {
-  if (!(button instanceof HTMLButtonElement)) {
-    return;
-  }
-
-  if (isLoading) {
-    if (!button.dataset.originalText) {
-      button.dataset.originalText = button.textContent;
-    }
-
-    button.disabled = true;
-    button.setAttribute("aria-busy", "true");
-    button.textContent = loadingText;
-    return;
-  }
-
-  button.disabled = false;
-  button.removeAttribute("aria-busy");
-
-  if (button.dataset.originalText !== undefined) {
-    button.textContent = button.dataset.originalText;
-    delete button.dataset.originalText;
   }
 }

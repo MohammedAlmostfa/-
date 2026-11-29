@@ -1,20 +1,15 @@
-
 "use strict";
 
-const API_URL ="https://script.google.com/macros/s/AKfycbx35ZK7TO5BN5M-_Fy8hFNP4io_bii6bmJlWa9YWPJdcS00tfbQEjLFOGPI3AyTmIXX/exec"
+const API_URL = "https://script.google.com/macros/s/AKfycbx35ZK7TO5BN5M-_Fy8hFNP4io_bii6bmJlWa9YWPJdcS00tfbQEjLFOGPI3AyTmIXX/exec";
 
 const APP_TIME_ZONE = "Asia/Damascus";
+const MEMBER_ID_PATTERN = /^[A-Za-z0-9_-]{1,20}$/;
 
 const APP_PAGES = Object.freeze({
   login: "index.html",
   home: "home.html",
   scan: "scan.html",
-  addMember: "add-member.html",
-  memberCard: "member-card.html",
-  allCards: "all-cards.html",
-  members: "members.html",
-  member: "member.html",
-  log: "log.html"
+  memberCard: "member-card.html"
 });
 
 const APP_ROLES = Object.freeze({

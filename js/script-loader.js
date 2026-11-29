@@ -1,38 +1,42 @@
 "use strict";
 
-/**
- * تحميل سكربت خارجي مرة واحدة فقط (للمكتبات غير الضرورية عند فتح الصفحة).
- */
-const loadedScripts = {};
+const loadedScripts = new Map();
 
+/** طلب واحد لكل مكتبة، مع إعادة المحاولة بعد الخطأ أو انتهاء المهلة. */
 function loadScriptOnce(src) {
-  if (loadedScripts[src]) {
-    return loadedScripts[src];
-  }
+  if (loadedScripts.has(src)) return loadedScripts.get(src);
 
-  loadedScripts[src] = new Promise(function (resolve, reject) {
+  const request = new Promise(function (resolve, reject) {
     const script = document.createElement("script");
-
+    const timer = window.setTimeout(fail, 15000);
     script.src = src;
     script.async = true;
+
+    function cleanup() {
+      window.clearTimeout(timer);
+      script.onload = null;
+      script.onerror = null;
+    }
+
+    function fail() {
+      cleanup();
+      loadedScripts.delete(src);
+      script.remove();
+      reject(new Error("تعذّر تحميل المكتبة: " + src));
+    }
+
     script.onload = function () {
+      cleanup();
       resolve();
     };
-    script.onerror = function () {
-      delete loadedScripts[src];
-      script.remove();
-      reject(new Error("تعذّر تحميل: " + src));
-    };
-
+    script.onerror = fail;
     document.head.appendChild(script);
   });
 
-  return loadedScripts[src];
+  loadedScripts.set(src, request);
+  return request;
 }
 
-/**
- * تشغيل مهمة عندما يكون المتصفح فارغاً (لتحميل مسبق دون إبطاء الصفحة).
- */
 function runWhenIdle(task) {
   if (typeof window.requestIdleCallback === "function") {
     window.requestIdleCallback(task, { timeout: 4000 });

@@ -33,6 +33,7 @@ function saveSession(token, role) {
   }
 
   try {
+    clearApiCache();
     sessionStorage.setItem(SESSION_KEYS.TOKEN, token);
     sessionStorage.setItem(SESSION_KEYS.ROLE, role);
   } catch (error) {
@@ -94,19 +95,19 @@ function guard(allowedRoles = []) {
 }
 
 /**
- * تسجيل الخروج من الخادم ثم حذف الجلسة المحلية.
+ * نحذف البيانات المحلية فورًا، ثم نحاول إبطال الرمز في الخادم بمهلة قصيرة.
  */
 async function logout() {
   const token = getSessionToken();
+  clearSession();
 
   try {
     if (API_URL && token) {
-      await api("logout", {}, { token });
+      await api("logout", {}, { token, timeoutMs: 2500 });
     }
   } catch (error) {
     // نحذف الجلسة المحلية حتى عند تعذّر الاتصال بالخادم.
   } finally {
-    clearSession();
     window.location.replace(APP_PAGES.login);
   }
 }

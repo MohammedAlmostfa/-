@@ -8,20 +8,13 @@
     todayDate: $("today-date"),
     error: $("dashboard-error"),
     refreshButton: $("refresh-button"),
+    logoutButton: $("logout-button"),
 
     present: $("stat-present"),
     absent: $("stat-absent"),
 
   };
 
-  function setText(element, value) {
-    if (!element) return;
-
-    element.textContent =
-      value === undefined || value === null || value === ""
-        ? "—"
-        : String(value);
-  }
 
   function setNumber(element, value) {
     if (!element) return;
@@ -112,6 +105,8 @@
   }
 
   async function loadDashboard() {
+    if (elements.refreshButton.disabled) return;
+
     hideError();
 
     if (elements.refreshButton) {
@@ -150,21 +145,10 @@
   }
 
   function initializePage() {
-    if (typeof guard === "function") {
-      const allowed = guard(["owner"]);
-
-      if (allowed === false) {
-        return;
-      }
-    }
+    if (!guard([APP_ROLES.OWNER])) return;
 
     if (elements.todayDate) {
-      elements.todayDate.textContent =
-        typeof formatDateArabic === "function"
-          ? formatDateArabic(new Date())
-          : new Intl.DateTimeFormat("ar", {
-              dateStyle: "full"
-            }).format(new Date());
+      elements.todayDate.textContent = formatHadirDate(getHadirDate());
     }
 
     if (elements.refreshButton) {
@@ -174,6 +158,7 @@
       );
     }
 
+    elements.logoutButton.addEventListener("click", logout, { once: true });
     loadDashboard();
   }
 
