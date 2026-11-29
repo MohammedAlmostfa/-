@@ -1,6 +1,6 @@
 "use strict";
 
-const API_URL = "https://script.google.com/macros/s/AKfycbx35ZK7TO5BN5M-_Fy8hFNP4io_bii6bmJlWa9YWPJdcS00tfbQEjLFOGPI3AyTmIXX/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbxu7Rj41Q-DsTGZpPdyTfRFPUOq3nq0XGNB9tRJ6UPdNdA2QVD7M_xUKi9lxscoKtI4kA/exec";
 
 const APP_TIME_ZONE = "Asia/Damascus";
 const MEMBER_ID_PATTERN = /^[A-Za-z0-9_-]{1,20}$/;
