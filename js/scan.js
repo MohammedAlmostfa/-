@@ -240,7 +240,7 @@
       );
 
       const result = await api(
-        "checkIn",
+        "scan",
         { id: memberId },
         { timeoutMs: 25000 }
       );
@@ -268,7 +268,9 @@
     } catch (error) {
       showResult(
         "error",
-        "تعذّر تسجيل الحضور",
+        error?.code === "attendanceClosed"
+          ? "انتهى وقت تسجيل الحضور"
+          : "تعذّر تسجيل الحضور",
         error && error.message
           ? error.message
           : "حدث خطأ أثناء الاتصال بالنظام."
@@ -567,7 +569,7 @@
     );
 
     try {
-      const result = await api("checkIn", {
+      const result = await api("manualCheckIn", {
         id: memberId
       });
       clearApiCache("summary");
@@ -594,7 +596,9 @@
     } catch (error) {
       showResult(
         "error",
-        "تعذّر تسجيل الحضور",
+        error?.code === "attendanceClosed"
+          ? "انتهى وقت تسجيل الحضور"
+          : "تعذّر تسجيل الحضور",
         error && error.message
           ? error.message
           : "حدث خطأ أثناء الاتصال بالنظام."
@@ -616,20 +620,18 @@
   async function loadSessionInfo() {
     try {
       await apiCached("sessionInfo", {}, function (result) {
-        const session = (result && result.session) || result || {};
+        const session = result.session || result;
+        const type = session.sessionType || session.type;
+        const start = session.startTime || session.start;
+        const details = [];
 
-        const type = session.sessionType || session.type || "";
-        const start = session.startTime || session.start || "";
-
-        if (type && start) {
-          elements.sessionLabel.textContent =
-            type + " · البداية " + start;
-        } else if (type) {
-          elements.sessionLabel.textContent = type;
-        } else {
-          elements.sessionLabel.textContent =
-            "معلومات الجلسة غير متاحة";
+        if (type) details.push(type);
+        if (start) details.push("البداية " + start);
+        if (session.attendanceCutoff) {
+          details.push("آخر وقت للحضور " + session.attendanceCutoff);
         }
+
+        elements.sessionLabel.textContent = details.join(" · ") || "معلومات الجلسة غير متاحة";
       }, { maxAge: 2 * 60 * 1000 });
     } catch (error) {
       elements.sessionLabel.textContent =

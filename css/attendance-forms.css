@@ -1,0 +1,74 @@
+.attendance-page {
+  width: min(100% - 32px, 560px);
+  margin: 40px auto;
+}
+
+.attendance-page-header {
+  margin-bottom: 24px;
+}
+
+.attendance-page-header a {
+  color: var(--color-primary);
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+
+.attendance-page-header h1 {
+  margin: 8px 0 0;
+  line-height: 1.4;
+  font-size: clamp(1.6rem, 6vw, 2.25rem);
+}
+
+.attendance-page-header p {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+}
+
+.attendance-card {
+  margin-block: 16px;
+  padding: clamp(16px, 5vw, 24px);
+}
+
+.attendance-card h2 {
+  margin: 0 0 12px;
+  font-size: 1.15rem;
+}
+
+.attendance-form {
+  display: grid;
+  gap: 8px;
+}
+
+.attendance-form label {
+  font-weight: 700;
+}
+
+.attendance-form textarea {
+  resize: vertical;
+}
+
+.attendance-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+  line-height: 1.8;
+}
+
+.attendance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.excuse-details {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-outline-variant);
+}
+
+.excuse-member {
+  margin: 0 0 8px;
+  color: var(--color-primary);
+  overflow-wrap: anywhere;
+}

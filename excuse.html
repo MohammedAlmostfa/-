@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#7A2E35">
+  <title>رابط الاعتذارات والغياب | حاضر</title>
+  <link rel="icon" href="assets/logo-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/attendance-forms.css">
+</head>
+<body>
+  <main class="attendance-page">
+    <header class="attendance-page-header">
+      <a href="index.html">حاضر</a>
+      <h1>رابط الاعتذارات والغياب</h1>
+      <p>قدّم عذر غياب أو تأخير لليوم بتوقيت دمشق.</p>
+    </header>
+
+    <section class="app-card attendance-card" aria-label="نموذج الاعتذار">
+      <form id="member-lookup-form" class="attendance-form">
+        <label for="excuse-member-id">رقم العضو</label>
+        <input id="excuse-member-id" class="app-input" type="text" dir="ltr"
+               placeholder="M001" autocomplete="off" autocapitalize="characters"
+               spellcheck="false" maxlength="20" pattern="[A-Za-z0-9_\-]{1,20}" required>
+        <div class="attendance-actions">
+          <button id="lookup-excuse-member" type="submit" class="app-button app-button-secondary">
+            إظهار اسم العضو
+          </button>
+        </div>
+      </form>
+
+      <form id="excuse-form" class="attendance-form excuse-details" hidden>
+        <p class="excuse-member">العضو <strong id="excuse-member-name" dir="auto"></strong></p>
+        <label for="excuse-type">نوع الاعتذار</label>
+        <select id="excuse-type" class="app-input" required>
+          <option value="">اختر النوع</option>
+          <option value="absence">غياب</option>
+          <option value="late">تأخير</option>
+        </select>
+
+        <label for="excuse-reason">السبب</label>
+        <textarea id="excuse-reason" class="app-input" rows="4" maxlength="1000" required></textarea>
+        <div class="attendance-actions">
+          <button id="send-excuse" type="submit" class="app-button app-button-primary">إرسال الاعتذار</button>
+        </div>
+      </form>
+
+      <p id="excuse-status" class="app-notice" role="status" aria-atomic="true" hidden></p>
+    </section>
+  </main>
+
+  <script defer src="js/config.js"></script>
+  <script defer src="js/api.js"></script>
+  <script defer src="js/excuse.js"></script>
+  <script defer src="js/pwa.js"></script>
+</body>
+</html>

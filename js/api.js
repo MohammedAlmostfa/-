@@ -14,7 +14,9 @@ async function api(action, data = {}, options = {}) {
     throw new Error("اسم العملية غير صالح.");
   }
 
-  const token = options.token ?? getSessionToken();
+  const token = options.authenticated === false
+    ? ""
+    : options.token ?? getSessionToken();
 
   const payload = {
     action: action.trim(),
@@ -86,7 +88,7 @@ async function api(action, data = {}, options = {}) {
     const apiError = new Error(message);
     apiError.code = code;
 
-    if (code === "unauthorized" || code === "forbidden") {
+    if (options.authenticated !== false && (code === "unauthorized" || code === "forbidden")) {
       clearSession();
 
       const currentPage = window.location.pathname

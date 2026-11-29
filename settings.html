@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#7A2E35">
+  <title>الإعدادات | حاضر</title>
+  <link rel="icon" href="assets/logo-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/attendance-forms.css">
+</head>
+<body>
+  <main class="attendance-page" id="settings-page" hidden>
+    <header class="attendance-page-header">
+      <a href="home.html">لوحة المتابعة</a>
+      <h1>الإعدادات</h1>
+    </header>
+
+    <section class="app-card attendance-card" aria-labelledby="cutoff-title">
+      <h2 id="cutoff-title">وقت إغلاق الحضور</h2>
+      <p id="settings-status" class="app-notice app-notice-info" role="status">جارٍ تحميل الإعدادات…</p>
+      <button id="settings-retry" type="button" class="app-button app-button-secondary" hidden>
+        إعادة المحاولة
+      </button>
+
+      <form id="cutoff-form" class="attendance-form" hidden>
+        <label for="attendance-cutoff">آخر وقت لتسجيل الحضور</label>
+        <input id="attendance-cutoff" class="app-input" type="time" step="60" dir="ltr"
+               aria-describedby="cutoff-hint">
+        <p id="cutoff-hint" class="attendance-hint">
+          يُطبّق يوميًا بتوقيت دمشق على المسح والتسجيل اليدوي. بعد هذا الوقت يلزم عذر
+          تأخير لليوم نفسه. اترك الحقل فارغًا لتسجيل الحضور دون حدّ زمني.
+        </p>
+        <div class="attendance-actions">
+          <button id="save-cutoff" type="submit" class="app-button app-button-primary">حفظ الوقت</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="app-card attendance-card" aria-labelledby="share-title">
+      <h2 id="share-title">رابط الاعتذارات والغياب</h2>
+      <p class="attendance-hint">شارك الرابط مع الأعضاء حتى يرسلوا أسباب الغياب أو التأخير باستخدام رقم العضوية.</p>
+      <div class="attendance-actions">
+        <button id="copy-excuse-link" type="button" class="app-button app-button-primary">نسخ الرابط</button>
+        <a id="open-excuse-link" href="excuse.html" class="app-button app-button-secondary">فتح الرابط</a>
+      </div>
+      <p id="share-status" class="app-notice" role="status" hidden></p>
+    </section>
+  </main>
+
+  <script defer src="js/config.js"></script>
+  <script defer src="js/api.js"></script>
+  <script defer src="js/api-cache.js"></script>
+  <script defer src="js/session.js"></script>
+  <script defer src="js/settings.js"></script>
+  <script defer src="js/pwa.js"></script>
+</body>
+</html>
