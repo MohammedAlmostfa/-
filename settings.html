@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <title>الإعدادات | حاضر</title>
+  <link rel="icon" href="assets/logo-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400..800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&amp;icon_names=arrow_forward&amp;display=block" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/attendance-forms.css">
+</head>
+<body class="attendance-layout">
+  <header class="page-header">
+    <div class="page-header-inner">
+      <div class="page-header-info">
+        <a class="page-header-back" href="home.html" aria-label="الرجوع إلى لوحة المتابعة" title="الرجوع إلى لوحة المتابعة">
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </a>
+        <div>
+          <h1 class="page-header-title">الإعدادات</h1>
+          <p class="page-header-subtitle">بداية الجلسة وآخر وقت لتسجيل الحضور</p>
+        </div>
+      </div>
+      <div class="page-header-logo" role="img" aria-label="شعار الفرقة">ح</div>
+    </div>
+  </header>
+
+  <main class="attendance-page" id="settings-page" hidden>
+    <section class="app-card attendance-card" aria-labelledby="cutoff-title">
+      <h2 id="cutoff-title">الجلسة والحضور</h2>
+      <p id="settings-status" class="app-notice app-notice-info" role="status">جارٍ تحميل الإعدادات…</p>
+      <button id="settings-retry" type="button" class="app-button app-button-secondary" hidden>
+        إعادة المحاولة
+      </button>
+
+      <form id="cutoff-form" class="attendance-form" hidden>
+        <label for="session-start">وقت بداية الجلسة بتوقيت دمشق</label>
+        <input id="session-start" class="app-input" type="time" step="60" dir="ltr" required>
+        <label for="session-type">نوع الجلسة</label>
+        <input id="session-type" class="app-input" type="text" maxlength="50" required>
+        <label for="attendance-cutoff">آخر وقت لتسجيل الحضور</label>
+        <input id="attendance-cutoff" class="app-input" type="time" step="60" dir="ltr"
+               aria-describedby="cutoff-hint">
+        <p id="cutoff-hint" class="attendance-hint">
+          يُطبّق يوميًا بتوقيت دمشق على المسح والتسجيل اليدوي. بعد هذا الوقت يلزم عذر
+          تأخير لليوم نفسه. اترك الحقل فارغًا لتسجيل الحضور دون حدّ زمني.
+        </p>
+        <div class="attendance-actions">
+          <button id="save-cutoff" type="submit" class="app-button app-button-primary">حفظ الإعدادات</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    جميع الحقوق محفوظة لفريق
+    <a href="https://mohammedalmostfa.me/Portfolio2/" target="_blank" rel="noopener noreferrer">DevNest</a>
+  </footer>
+
+  <script defer src="js/config.js"></script>
+  <script defer src="js/api.js"></script>
+  <script defer src="js/api-cache.js"></script>
+  <script defer src="js/session.js"></script>
+  <script defer src="js/settings.js"></script>
+  <script defer src="js/pwa.js"></script>
+</body>
+</html>

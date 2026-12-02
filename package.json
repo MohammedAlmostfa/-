@@ -1,0 +1,12 @@
+{
+  "name": "hadir-attendance",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build:backend": "node scripts/build-backend.mjs",
+    "check:backend": "node scripts/build-backend.mjs --check",
+    "test": "npm run check:backend && node --test"
+  }
+}

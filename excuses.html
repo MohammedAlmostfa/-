@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <title>الغيابات والاعتذارات | حاضر</title>
+  <link rel="icon" href="assets/logo-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400..800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&amp;icon_names=arrow_forward&amp;display=block" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/attendance-forms.css">
+  <link rel="stylesheet" href="css/excuses.css">
+</head>
+<body class="attendance-layout">
+  <header class="page-header">
+    <div class="page-header-inner">
+      <div class="page-header-info">
+        <a class="page-header-back" href="home.html" aria-label="الرجوع إلى لوحة المتابعة" title="الرجوع إلى لوحة المتابعة">
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </a>
+        <div>
+          <h1 class="page-header-title">الغيابات والاعتذارات</h1>
+          <p class="page-header-subtitle">مراجعة الأعذار والغياب حسب التاريخ</p>
+        </div>
+      </div>
+      <div class="page-header-logo" role="img" aria-label="شعار الفرقة">ح</div>
+    </div>
+  </header>
+
+  <main class="attendance-page excuses-page" id="excuses-page" hidden>
+    <section class="app-card attendance-card" aria-label="فلترة السجل">
+      <form id="excuse-filters" class="excuse-filters">
+        <div class="attendance-form">
+          <label for="excuse-date">التاريخ بتوقيت دمشق</label>
+          <input id="excuse-date" class="app-input" type="date">
+        </div>
+        <div class="attendance-form">
+          <label for="excuse-filter-type">النوع</label>
+          <select id="excuse-filter-type" class="app-input">
+            <option value="">كل الأنواع</option>
+            <option value="unexcused">غياب بلا عذر</option>
+            <option value="absence">عذر غياب</option>
+            <option value="late">عذر تأخير</option>
+          </select>
+        </div>
+        <div class="attendance-form">
+          <label for="excuse-search">بحث عن عضو</label>
+          <input id="excuse-search" class="app-input" type="search" maxlength="100" placeholder="الاسم أو الرقم">
+        </div>
+        <button id="load-excuses" type="submit" class="app-button app-button-primary">عرض السجل</button>
+      </form>
+      <div class="excuses-actions">
+        <a href="excuse.html" class="app-button app-button-secondary">فتح نموذج الاعتذار للأعضاء</a>
+      </div>
+    </section>
+
+    <p id="excuses-status" class="app-notice app-notice-info" role="status" hidden></p>
+
+    <section id="excuses-results" class="app-card attendance-card" aria-labelledby="excuses-results-title" hidden>
+      <div class="excuses-results-header">
+        <h2 id="excuses-results-title">سجل يوم <bdi id="excuses-result-date"></bdi></h2>
+        <p id="excuses-count" class="attendance-hint" role="status"></p>
+      </div>
+      <p id="excuses-no-session" class="attendance-hint" hidden>لا يوجد سجل حضور لهذا اليوم. تظهر الأعذار المرسلة في الجدول.</p>
+      <p id="excuses-empty" class="app-notice app-notice-info" hidden>لا توجد نتائج مطابقة.</p>
+
+      <div id="excuses-table-wrap" class="excuses-table-wrap" role="region" aria-label="جدول الغيابات والاعتذارات" tabindex="0" hidden>
+        <table class="excuses-table">
+          <thead>
+            <tr>
+              <th scope="col">رقم العضو</th>
+              <th scope="col">الاسم</th>
+              <th scope="col">النوع</th>
+              <th scope="col">الحضور</th>
+              <th scope="col">السبب</th>
+              <th scope="col">وقت الإرسال</th>
+            </tr>
+          </thead>
+          <tbody id="excuses-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    جميع الحقوق محفوظة لفريق
+    <a href="https://mohammedalmostfa.me/Portfolio2/" target="_blank" rel="noopener noreferrer">DevNest</a>
+  </footer>
+
+  <script defer src="js/config.js"></script>
+  <script defer src="js/api.js"></script>
+  <script defer src="js/api-cache.js"></script>
+  <script defer src="js/session.js"></script>
+  <script defer src="js/member-data.js"></script>
+  <script defer src="js/excuses.js"></script>
+  <script defer src="js/pwa.js"></script>
+</body>
+</html>

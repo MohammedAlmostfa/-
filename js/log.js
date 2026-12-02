@@ -1,6 +1,8 @@
 "use strict";
 
 document.addEventListener("DOMContentLoaded", function () {
+  if (!guard([APP_ROLES.OWNER])) return;
+
   const dateForm = document.getElementById("date-form");
   const dateInput = document.getElementById("attendance-date");
   const searchButton = document.getElementById("search-button");
@@ -17,57 +19,6 @@ document.addEventListener("DOMContentLoaded", function () {
   const recordsDescription = document.getElementById("records-description");
 
   let requestNumber = 0;
-
-  function getTodayString(offsetDays = 0) {
-    const now = new Date();
-    const parts = new Intl.DateTimeFormat("en-GB", {
-      timeZone: typeof APP_TIME_ZONE === "string"
-        ? APP_TIME_ZONE
-        : "Asia/Damascus",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).formatToParts(now);
-
-    const values = {};
-    parts.forEach(function (part) {
-      if (part.type !== "literal") {
-        values[part.type] = Number(part.value);
-      }
-    });
-
-    const date = new Date(Date.UTC(
-      values.year,
-      values.month - 1,
-      values.day + offsetDays
-    ));
-
-    return [
-      date.getUTCFullYear(),
-      String(date.getUTCMonth() + 1).padStart(2, "0"),
-      String(date.getUTCDate()).padStart(2, "0")
-    ].join("-");
-  }
-
-  function formatDate(dateString) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
-      return dateString;
-    }
-
-    const parts = dateString.split("-").map(Number);
-    const date = new Date(Date.UTC(
-      parts[0],
-      parts[1] - 1,
-      parts[2]
-    ));
-
-    return new Intl.DateTimeFormat("ar-SY", {
-      timeZone: "UTC",
-      year: "numeric",
-      month: "long",
-      day: "numeric"
-    }).format(date);
-  }
 
   function setMessage(message, type = "") {
     statusMessage.textContent = message;
@@ -188,30 +139,11 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
-    if (typeof api !== "function") {
-      setMessage(
-        "تعذّر تحميل واجهة الاتصال بالخادم. تحقق من ملفات config.js و api.js.",
-        "error"
-      );
-      return;
-    }
-
-    if (typeof guard === "function") {
-      const allowedRoles = [
-        APP_ROLES.OBSERVER,
-        APP_ROLES.OWNER
-      ];
-
-      if (!guard(allowedRoles)) {
-        return;
-      }
-    }
-
     const currentRequest = ++requestNumber;
 
     setLoading(true);
     reportContent.hidden = true;
-    selectedDateLabel.textContent = formatDate(dateString);
+    selectedDateLabel.textContent = formatHadirDate(dateString);
     setMessage("جارٍ تحميل تسجيلات الحضور...");
 
     try {
@@ -259,7 +191,7 @@ document.addEventListener("DOMContentLoaded", function () {
       if (records.length === 0) {
         setMessage(
           "لم يتم العثور على تسجيلات حضور بتاريخ " +
-          formatDate(dateString) + "."
+          formatHadirDate(dateString) + "."
         );
       } else {
         setMessage(
@@ -298,9 +230,9 @@ document.addEventListener("DOMContentLoaded", function () {
       const selected = button.dataset.date;
 
       if (selected === "today") {
-        dateInput.value = getTodayString();
+        dateInput.value = getHadirDate();
       } else if (selected === "yesterday") {
-        dateInput.value = getTodayString(-1);
+        dateInput.value = getHadirDate(-1);
       }
 
       loadAttendance(dateInput.value);
@@ -311,7 +243,7 @@ document.addEventListener("DOMContentLoaded", function () {
     window.print();
   });
 
-  dateInput.value = getTodayString();
+  dateInput.value = getHadirDate();
 
   /*
    * تحميل سجل اليوم تلقائياً عند فتح الصفحة.

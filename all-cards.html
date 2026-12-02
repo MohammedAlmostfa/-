@@ -17,6 +17,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400..800&display=swap" rel="stylesheet">
 
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&amp;icon_names=arrow_forward&amp;display=block" rel="stylesheet">
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/member-card.css">
   <link rel="stylesheet" href="css/all-cards.css">
@@ -24,14 +25,17 @@
 
 <body class="member-card-page">
   <header class="page-header">
-    <div class="header-inner">
-      <a href="home.html" class="back-button" aria-label="العودة إلى الرئيسية">
-        <span aria-hidden="true">‹</span>
-      </a>
-      <div class="header-copy">
-        <h1 class="header-title">تنزيل جميع البطاقات</h1>
-        <p class="header-subtitle">بطاقات الأعضاء في ملف ZIP واحد</p>
+    <div class="page-header-inner">
+      <div class="page-header-info">
+        <a class="page-header-back" href="home.html" aria-label="الرجوع إلى الصفحة الرئيسية" title="الرجوع إلى الصفحة الرئيسية">
+          <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </a>
+        <div>
+          <h1 class="page-header-title">تنزيل جميع البطاقات</h1>
+          <p class="page-header-subtitle">بطاقات الأعضاء في ملف ZIP واحد</p>
+        </div>
       </div>
+      <div class="page-header-logo" role="img" aria-label="شعار الفرقة">ح</div>
     </div>
   </header>
 
@@ -113,11 +117,17 @@
 
   <footer class="site-footer">
     جميع الحقوق محفوظة لفريق
-    <a href="http://mohammedalmostfa.me/Portfolio2/" target="_blank" rel="noopener noreferrer">DevNest</a>
+    <a href="https://mohammedalmostfa.me/Portfolio2/" target="_blank" rel="noopener noreferrer">DevNest</a>
   </footer>
 
   <script defer src="js/config.js"></script>
   <script defer src="js/api.js"></script>
+  <script defer src="js/api-cache.js"></script>
+  <script defer src="js/session.js"></script>
+  <script defer src="js/script-loader.js"></script>
+  <script defer src="js/member-data.js"></script>
+  <script defer src="js/cards.js"></script>
+  <script defer src="js/dates.js"></script>
   <script defer src="js/all-cards.js"></script>
   <script defer src="js/pwa.js"></script>
 </body>

@@ -24,6 +24,9 @@
 
   <script src="js/config.js" defer></script>
   <script src="js/api.js" defer></script>
+  <script src="js/api-cache.js" defer></script>
+  <script src="js/session.js" defer></script>
+  <script src="js/dates.js" defer></script>
   <script src="js/log.js" defer></script>
 </head>
 
@@ -31,36 +34,17 @@
 
   <!-- الشريط العلوي (نفس صفحة الأعضاء) -->
   <header class="page-header">
-    <div class="header-inner">
-
-      <div class="header-info">
-        <a class="back-button" href="home.html"
-           aria-label="الرجوع إلى الصفحة الرئيسية"
-           title="الرجوع إلى الصفحة الرئيسية">
+    <div class="page-header-inner">
+      <div class="page-header-info">
+        <a class="page-header-back" href="home.html" aria-label="الرجوع إلى الصفحة الرئيسية" title="الرجوع إلى الصفحة الرئيسية">
           <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
         </a>
-
-        <div class="header-copy">
-          <h1 class="header-title">سجل الحضور</h1>
-          <p class="header-subtitle">مراجعة التسجيلات حسب اليوم</p>
+        <div>
+          <h1 class="page-header-title">سجل الحضور</h1>
+          <p class="page-header-subtitle">مراجعة التسجيلات حسب اليوم</p>
         </div>
       </div>
-
-      <div class="header-logo">
-        <img
-          src="assets/logo-256.webp"
-          alt="شعار الفرقة"
-          id="headerLogo"
-          width="44"
-          height="44"
-          onerror="this.hidden=true;document.getElementById('logoFallback').hidden=false;">
-        <span
-          class="material-symbols-outlined logo-fallback"
-          id="logoFallback"
-          aria-hidden="true"
-          hidden>music_note</span>
-      </div>
-
+      <div class="page-header-logo" role="img" aria-label="شعار الفرقة">ح</div>
     </div>
   </header>
 
@@ -172,7 +156,7 @@
   </main>
   <footer class="site-footer">
     جميع الحقوق محفوظة لفريق
-    <a href="http://mohammedalmostfa.me/Portfolio2/" target="_blank" rel="noopener noreferrer">DevNest</a>
+    <a href="https://mohammedalmostfa.me/Portfolio2/" target="_blank" rel="noopener noreferrer">DevNest</a>
   </footer>
 
   <script defer src="js/pwa.js"></script>

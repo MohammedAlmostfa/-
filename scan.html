@@ -15,7 +15,7 @@
 
   <link rel="manifest" href="manifest.webmanifest">
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400..800&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght@20..24,400..700&icon_names=arrow_back,arrow_forward,badge,calendar_month,calendar_today,check,check_circle,description,download,error,event_busy,family_restroom,flashlight_off,flashlight_on,graphic_eq,groups,history,hourglass_top,how_to_reg,info,key,lock,military_tech,music_note,person,person_add,person_off,person_search,photo_camera,print,qr_code_2,qr_code_scanner,refresh,schedule,search,videocam_off,visibility,visibility_off,warning&display=block" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght@20..24,400..700&icon_names=arrow_back,arrow_forward,badge,calendar_month,calendar_today,check,check_circle,description,download,error,event_busy,family_restroom,flashlight_off,flashlight_on,graphic_eq,groups,history,hourglass_top,how_to_reg,info,key,lock,logout,military_tech,music_note,person,person_add,person_off,person_search,photo_camera,print,qr_code_2,qr_code_scanner,refresh,schedule,search,videocam_off,visibility,visibility_off,warning&display=block" rel="stylesheet">
 
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/scan.css">
@@ -118,7 +118,7 @@
           autocomplete="off"
           maxlength="20"
           required
-          pattern="[A-Za-z0-9_-]+"
+          pattern="[A-Za-z0-9_\-]+"
         >
 
         <div class="manual-actions">
@@ -141,11 +141,14 @@
 
   <footer class="site-footer">
     جميع الحقوق محفوظة لفريق
-    <a href="http://mohammedalmostfa.me/Portfolio2/" target="_blank" rel="noopener noreferrer">DevNest</a>
+    <a href="https://mohammedalmostfa.me/Portfolio2/" target="_blank" rel="noopener noreferrer">DevNest</a>
   </footer>
 
   <script defer src="js/config.js"></script>
   <script defer src="js/api.js"></script>
+  <script defer src="js/api-cache.js"></script>
+  <script defer src="js/session.js"></script>
+  <script defer src="js/script-loader.js"></script>
   <script defer src="js/ui.js"></script>
   <script defer src="js/scan.js"></script>
   <script defer src="js/pwa.js"></script>

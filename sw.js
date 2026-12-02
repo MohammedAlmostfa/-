@@ -1,16 +1,7 @@
 "use strict";
 
-/**
- * Hadir - Service Worker
- *
- * - الواجهة (HTML/CSS/JS/الصور): نعرض النسخة المخزّنة فوراً ونحدّثها بالخلفية.
- * - الخطوط والمكتبات الخارجية: نفس الأسلوب في كاش منفصل.
- * - طلبات Google Apps Script (API): لا نلمسها إطلاقاً ولا نخزّنها.
- *
- * عند إضافة/حذف ملفات من قائمة PRECACHE غيّر رقم CACHE_VERSION.
- */
-
-const CACHE_VERSION = "v9";
+// تُغيّر هذه النسخة عند تعديل ملفات الواجهة لضمان تجديد التخزين.
+const CACHE_VERSION = "v14";
 const APP_CACHE = "hadir-app-" + CACHE_VERSION;
 const EXT_CACHE = "hadir-ext-" + CACHE_VERSION;
 
@@ -24,6 +15,9 @@ const PRECACHE = [
   "all-cards.html",
   "add-member.html",
   "log.html",
+  "settings.html",
+  "excuse.html",
+  "excuses.html",
   "manifest.webmanifest",
   "css/app.css",
   "css/login.css",
@@ -34,9 +28,17 @@ const PRECACHE = [
   "css/all-cards.css",
   "css/add-member.css",
   "css/log.css",
+  "css/attendance-forms.css",
+  "css/excuses.css",
   "js/config.js",
   "js/api.js",
+  "js/api-cache.js",
+  "js/session.js",
+  "js/script-loader.js",
+  "js/member-data.js",
   "js/ui.js",
+  "js/dates.js",
+  "js/cards.js",
   "js/pwa.js",
   "js/login.js",
   "js/home.js",
@@ -46,10 +48,16 @@ const PRECACHE = [
   "js/all-cards.js",
   "js/add-member.js",
   "js/log.js",
+  "js/settings.js",
+  "js/excuse.js",
+  "js/excuses.js",
   "assets/logo-256.webp",
-  "assets/logo-192.png",
-  "assets/logo-512.png"
+  "assets/logo-192.png"
 ];
+
+const APP_PATHS = new Set([...PRECACHE, "assets/logo-512.png"].map(function (path) {
+  return new URL(path, self.registration.scope).pathname;
+}));
 
 const EXTERNAL_HOSTS = [
   "fonts.googleapis.com",
@@ -64,7 +72,8 @@ self.addEventListener("install", function (event) {
       // نضيف كل ملف على حدة حتى لا يفشل التثبيت بسبب ملف واحد.
       return Promise.all(
         PRECACHE.map(function (path) {
-          return cache.add(path).catch(function () {});
+          const url = new URL(path, self.registration.scope);
+          return cache.add(new Request(url, { cache: "reload" })).catch(function () {});
         })
       );
     }).then(function () {
@@ -94,101 +103,58 @@ self.addEventListener("activate", function (event) {
   );
 });
 
-function isCacheable(response) {
-  return response && (response.ok || response.type === "opaque");
+function cacheResponse(event, cache, key, response) {
+  if (cache && (response.ok || response.type === "opaque")) {
+    event.waitUntil(cache.put(key, response.clone()).catch(function () {}));
+  }
 }
 
-/**
- * عرض النسخة المخزّنة فوراً، وتحديثها من الشبكة بالخلفية.
- * إذا لم توجد نسخة مخزّنة ننتظر الشبكة.
- */
-function staleWhileRevalidate(event, cacheName, ignoreSearch) {
-  const request = event.request;
+async function networkFirst(event, key) {
+  const cache = await caches.open(APP_CACHE).catch(() => null);
+  let response;
 
-  return caches.open(cacheName).then(function (cache) {
-    return cache
-      .match(request, { ignoreSearch: Boolean(ignoreSearch) })
-      .then(function (cached) {
-        const network = fetch(request, { cache: "no-cache" })
-          .then(function (response) {
-            if (isCacheable(response)) {
-              cache.put(request, response.clone());
-            }
-            return response;
-          })
-          .catch(function () {
-            return null;
-          });
+  try {
+    response = await fetch(event.request, { cache: "no-cache" });
+    cacheResponse(event, cache, key, response);
+    if (response.status < 500) return response;
+  } catch (error) {
+    // انقطاع الشبكة أو خطأ الخادم يسمح بعرض الواجهة المحلية.
+  }
 
-        if (cached) {
-          event.waitUntil(network);
-          return cached;
-        }
-
-        return network.then(function (response) {
-          return response || Response.error();
-        });
-      });
-  });
+  const cached = cache && await cache.match(key).catch(() => null);
+  return cached || response || Response.error();
 }
 
-function networkFirst(event, cacheName, ignoreSearch) {
+async function staleWhileRevalidate(event) {
   const request = event.request;
+  const cache = await caches.open(EXT_CACHE).catch(() => null);
+  const cached = cache && await cache.match(request).catch(() => null);
+  const network = fetch(request, { cache: "no-cache" }).then(function (response) {
+    cacheResponse(event, cache, request, response);
+    return response;
+  }).catch(() => Response.error());
 
-  return caches.open(cacheName).then(function (cache) {
-    return fetch(request, { cache: "no-cache" })
-      .then(function (response) {
-        if (isCacheable(response)) {
-          cache.put(request, response.clone());
-        }
-        return response;
-      })
-      .catch(function () {
-        return cache.match(request, { ignoreSearch: Boolean(ignoreSearch) });
-      });
-  });
+  if (cached) {
+    event.waitUntil(network);
+    return cached;
+  }
+  return network;
 }
 
 self.addEventListener("fetch", function (event) {
   const request = event.request;
-
-  if (request.method !== "GET") {
-    return;
-  }
+  if (request.method !== "GET") return;
 
   const url = new URL(request.url);
-
-  // لا نتدخل بطلبات الـ API (Google Apps Script) إطلاقاً.
-  if (
-    url.hostname === "script.google.com" ||
-    url.hostname.endsWith(".googleusercontent.com")
-  ) {
-    return;
-  }
-
   if (EXTERNAL_HOSTS.includes(url.hostname)) {
-    event.respondWith(staleWhileRevalidate(event, EXT_CACHE, false));
+    event.respondWith(staleWhileRevalidate(event));
     return;
   }
 
-  if (url.origin !== self.location.origin) {
-    return;
-  }
+  // نحفظ ملفات الواجهة المعروفة فقط. طلبات Apps Script وبيانات المستخدم تبقى عبر الشبكة.
+  if (url.origin !== self.location.origin || !APP_PATHS.has(url.pathname)) return;
 
-  // التنقل بين الصفحات: نتجاهل الـ query (مثل member-card.html?id=M001)
-  // حتى تُخدم الصفحة من الكاش، وتتولى الصفحة قراءة المعرّف بنفسها.
-  if (request.mode === "navigate") {
-    event.respondWith(
-      networkFirst(event, APP_CACHE, true).then(function (response) {
-        if (response && response.type !== "error") {
-          return response;
-        }
-
-        return caches.match("index.html");
-      })
-    );
-    return;
-  }
-
-  event.respondWith(networkFirst(event, APP_CACHE, false));
+  // معاملات مثل رقم البطاقة لا تحتاج نسخة HTML مستقلة في الكاش.
+  const key = request.mode === "navigate" ? url.origin + url.pathname : request;
+  event.respondWith(networkFirst(event, key));
 });

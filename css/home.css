@@ -198,6 +198,11 @@ body.hadir-home {
   font-weight: 600;
 }
 
+.topbar-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .icon-button {
   display: grid;
   place-items: center;
